@@ -142,6 +142,7 @@ class AgentLoop(private val service: MukService) {
                     report.finish("handoff", "A protected screen is open. Continue manually.")
                     return
                 }
+                if (o.mode == Mode.ACT && finishVerified(s)) return
                 val wanted = !noImage && ImagePolicy.wants(o.vision, s.poor, requested)
                 requested = false
                 val picture = if (wanted) {
@@ -169,6 +170,7 @@ class AgentLoop(private val service: MukService) {
                     }
                     if (!step(a, snapshot) || !running) return@plan false
                     snapshot = service.observer.read()
+                    if (o.mode == Mode.ACT && finishVerified(snapshot.screen)) return@plan false
                     snapshot.screen.app == s.app && !snapshot.screen.hasSecret
                 } } catch (e: ModelFailure) {
                     if (picture.jpeg == null) throw e
@@ -178,6 +180,13 @@ class AgentLoop(private val service: MukService) {
                 }
             }
             if (report.status == "running") report.finish("limit", "Stopped after 25 steps. Please take over.")
+        }
+
+        private fun finishVerified(screen: Screen): Boolean {
+            val summary = GoalCheck.verified(task,screen) ?: return false
+            recording.last = screen
+            report.finish("done",summary)
+            return true
         }
 
         private suspend fun shortcut(a: Act, base: Snapshot) {
@@ -205,6 +214,10 @@ class AgentLoop(private val service: MukService) {
                 snapshot = service.observer.read()
             }
             val end = snapshot.screen
+            if (o.mode == Mode.ACT && finishVerified(end)) {
+                report.replay = true
+                return true
+            }
             if (end.hasSecret || end.contentKey() != recipe.finalKey ||
                 o.mode == Mode.ACT && GoalCheck.unmet(task, end) != null) return false
             report.replay = true
