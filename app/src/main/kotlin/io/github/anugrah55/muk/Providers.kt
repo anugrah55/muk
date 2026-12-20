@@ -23,7 +23,7 @@ object Catalog {
     val defaults = listOf(
         Provider("groq", "Groq", "https://api.groq.com/openai/v1", "qwen/qwen3.8-27b",
             10, 100, true, "https://console.groq.com/keys",
-            "Recommended for text. Also accepts images. No routine prompt retention. Groq may retain requests for reliability or abuse checks for up to 30 days, or longer if required by law."),
+            "Recommended for text. Also accepts images. Groq says it does not train its own models on requests. It may retain requests for reliability or abuse checks for up to 30 days, or longer if required by law."),
         Provider("gemini", "Gemini", "https://generativelanguage.googleapis.com/v1beta/openai",
             "gemini-3.5-flash-lite", 5, 20, true, "https://aistudio.google.com/api-keys",
             "Optional vision provider for eligible adult developers using public, non-personal data for professional projects. Google may train on free requests and humans may review them. Do not send private data. Free use is unavailable for apps offered in the EEA, UK or Switzerland. Check your project limits in AI Studio."),
