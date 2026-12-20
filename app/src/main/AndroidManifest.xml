@@ -57,6 +57,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".StopReceiver" android:exported="false" />
         <service android:name=".MukService"
             android:label="@string/app_name" android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

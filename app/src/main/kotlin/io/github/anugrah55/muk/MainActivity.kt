@@ -30,6 +30,16 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        muk.foreground = true
+        MukService.connected.value?.let { if (!it.running) it.pill.remove() }
+    }
+    override fun onStop() {
+        muk.foreground = false
+        MukService.connected.value?.let { if (!it.running) it.pill.idle() }
+        super.onStop()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -129,8 +139,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                         }
                     }
                     4 -> {
-                        Hero("Assistant", if (service == null) "Reconnect .muk" else "Ready when you are",
-                            if (service == null) "Enable .muk in Accessibility to start." else "Volume down stops a running task.")
+                        TaskComposer(service)
                         if (service == null) WideButton("Open Accessibility") { context.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
                         Panel {
                             Title("Settings")

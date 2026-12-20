@@ -24,7 +24,7 @@ object Guard {
     fun sensitiveApp(pkg: String) = sensitive.containsMatchIn(pkg)
     fun secretText(value: String) = Redact.privateText(value) || secret.containsMatchIn(value)
     private fun words(value: String) = value.replace(Regex("([a-z])([A-Z])"), "$1 $2")
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
     fun privatePackage(pkg: String) = chat(pkg) || sensitiveApp(pkg) ||
         Regex("""(?i)contacts|calendar|gallery|photos|documentsui|systemui|health|permissioncontroller""").containsMatchIn(pkg)
 

@@ -39,7 +39,8 @@ class Hands(private val service: MukService) {
         val fresh = if (gated || action.usesElement || action.tool in listOf("tap_xy", "swipe", "scroll")) observer.read() else snapshot
         val s = fresh.screen
         if (s.app != first.app || (gated && s.fingerprint != first.fingerprint) ||
-            action.usesElement && s.element(action.id) != first.element(action.id) ||
+            action.usesElement && (s.element(action.id)?.identity != first.element(action.id)?.identity ||
+                s.element(action.id)?.window != first.element(action.id)?.window) ||
             Guard.evaluate(action, s, mode, task) != check) {
             return Outcome(false, "Screen changed. Recheck the target.", gated = gated)
         }
@@ -47,6 +48,7 @@ class Hands(private val service: MukService) {
         val element = s.element(action.id)
         val node = fresh.node(action.id)
         val b = element?.bounds
+        if (b != null) service.pill.avoid(b.x, b.y)
         val before = service.changes.value
         val start = now()
         coroutineContext.ensureActive()
@@ -169,6 +171,7 @@ class Hands(private val service: MukService) {
 
     private suspend fun stroke(x: Int, y: Int, x2: Int = x, y2: Int = y, ms: Long = 65): Boolean {
         coroutineContext.ensureActive()
+        service.pill.avoid(x, y)
         val path = Path().apply {
             moveTo(x.toFloat(), y.toFloat())
             if (x != x2 || y != y2) lineTo(x2.toFloat(), y2.toFloat())

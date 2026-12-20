@@ -13,6 +13,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class MukApp : Application() {
+    var foreground = false
     val prefs by lazy { getSharedPreferences("muk", Context.MODE_PRIVATE) }
     val vault by lazy { Vault(getSharedPreferences("sealed", Context.MODE_PRIVATE)) }
     val providers by lazy { Providers(prefs, vault) }

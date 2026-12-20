@@ -4,5 +4,7 @@
             android:permission="android.permission.DUMP"/>
         <receiver android:name=".ActionReceiver" android:exported="true"
             android:permission="android.permission.DUMP"/>
+        <receiver android:name=".EvalReceiver" android:exported="true"
+            android:permission="android.permission.DUMP"/>
     </application>
 </manifest>

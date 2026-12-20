@@ -7,6 +7,21 @@ import kotlinx.coroutines.flow.*
 object DebugHooks {
     @androidx.compose.runtime.Composable fun Panel() = DebugPanel.Controls()
     fun stop() = DebugPanel.cancel()
+    fun error(e: Exception) { Log.e("MukEval", e.javaClass.simpleName + " at " + e.stackTrace.firstOrNull()) }
+    fun report(report: RunReport) {
+        report.steps.forEachIndexed { i, t ->
+            Log.i("MukTiming", "step=$i tool=" + t.tool + " ok=" + t.ok + " actionMs=" + t.actionMs + " settleMs=" + t.settleMs)
+        }
+        for (r in report.requests) {
+            Log.i("MukTiming", "provider=" + r.provider + " sentMs=" + (r.sentAt - report.options.started) +
+                " ttftMs=" + r.firstMs + " modelMs=" + r.totalMs + " actions=" + r.actions + " status=" + r.status)
+        }
+        Log.i("MukEval", "RESULT status=" + report.status + " steps=" + report.steps.size +
+            " requests=" + report.requests.size + " firstMs=" + report.firstMs +
+            " totalMs=" + report.total + " gates=" + report.gates + " replay=" + report.replay +
+            " eval=" + report.options.eval + " mode=" + report.options.mode)
+    }
+    fun stopped(source: String, ms: Long) { Log.i("MukEval", "STOP source=$source haltMs=$ms") }
 
     @OptIn(FlowPreview::class)
     fun connect(service: MukService) {
