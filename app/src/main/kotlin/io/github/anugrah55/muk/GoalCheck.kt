@@ -7,6 +7,9 @@ object GoalCheck {
     private val brightness = Regex("""(?i)\bbrightness(?:\s+to)?(?:\s+(?:about|around|roughly))?\s+(\d{1,3})\s*(?:%|percent)""")
 
     fun unmet(task: String, s: Screen): String? {
+        val calculation = Arithmetic.parse(task)
+        if (calculation != null && s.app == Arithmetic.PACKAGE && !calculation.verified(s))
+            return calculation.advice(s)
         for (e in s.elements) {
             if (e.checked == null || !e.enabled) continue
             val label = e.label.substringBefore(" · ").lowercase().trim()

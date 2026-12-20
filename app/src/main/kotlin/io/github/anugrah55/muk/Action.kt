@@ -22,6 +22,16 @@ data class Act(val tool: String, val args: Map<String, String> = emptyMap()) {
             })
         }
     }
+    fun description(target: Element?) = label() + when (tool) {
+        "youtube", "maps", "play_store" -> " · “" + get("query") + "”"
+        "alarm" -> if (get("tomorrow").toBoolean()) " tomorrow" else " at the next occurrence"
+        "timer" -> " · " + get("seconds") + " seconds"
+        "settings" -> get("app").takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()
+        "scroll" -> " · " + get("dir")
+        "wait" -> " · " + get("ms") + " ms"
+        "type" -> " · “" + get("text") + "”"
+        else -> target?.label?.takeIf(String::isNotEmpty)?.let { " · " + it.take(120) }.orEmpty()
+    }
     fun label() = when (tool) {
         "open_app" -> "Opening " + get("name")
         "settings" -> "Opening " + get("page").replace('_', ' ')

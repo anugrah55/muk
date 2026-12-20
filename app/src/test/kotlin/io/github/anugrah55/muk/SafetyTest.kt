@@ -22,6 +22,17 @@ class SafetyTest {
         assertEquals(Verdict.CONFIRM, risk(screen(packageName="com.whatsapp")))
         assertEquals(Verdict.CONFIRM, risk(screen(packageName="org.bank.app")))
     }
+    @Test fun compactButtonIdsAndSecurityPagesCannotBypassReview() {
+        for (name in listOf("msgSendFab","btnsend","payButton","postButton","installApp","photoShare")) {
+            assertEquals(name,Verdict.CONFIRM, risk(screen("Next",view="p:id/$name")))
+        }
+        assertEquals(Verdict.CONFIRM,risk(screen("",view="icon")))
+        assertEquals(Verdict.CONFIRM,risk(screen("Use this app","com.android.settings")
+            .copy(activity="android.settings.SecuritySettingsActivity")))
+        assertEquals(Verdict.ALLOW,risk(screen("Display","com.android.settings")
+            .copy(activity="android.settings.DisplaySettingsActivity")))
+    }
+
     @Test fun outwardShortcutsAndImeAreGated() {
         val s = screen("message", "com.whatsapp")
         assertEquals(Verdict.CONFIRM, risk(s, Act("submit", "id" to 1)))

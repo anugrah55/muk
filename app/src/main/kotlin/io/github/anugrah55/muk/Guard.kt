@@ -8,6 +8,8 @@ object Guard {
     private val message = Regex("""(?i)whatsapp|messag|telegram|signal|instagram|snapchat|gm$|email|mail|twitter|facebook|discord|slack|teams|chat|reddit|linkedin|threads|outlook|skype|viber|tiktok""")
     private val sensitive = Regex("""(?i)bank|payments?|wallet|paypal|gpay|paytm|phonepe|cashapp|authenticator|passwor|keychain|packageinstaller|permissioncontroller|credential|securefolder|dialer|incallui|security|devicepolicy|keyguard|accountmanager|biometric|installservice|samsungpass""")
     private val risk = Regex("""(?i)\b(send|sending|reply|forward|post|publish|upload|submit|comment|like|follow|subscribe|unfollow|invite|call|dial|pay|payment|purchase|buy|order|checkout|transfer|donate|book|reserve|bid|delete|remove|trash|erase|discard|clear|reset|archive|install|uninstall|update|share|export|copy link|sync|grant|allow|agree|accept|confirm|approve|authori[sz]e|save|apply|connect|pair|join|sign in|sign out|log in|log out|security|account|block|report|factory|disable|enable|cancel subscription|force stop|revoke|unsubscribe|unblock|permission|permissions|privacy|accessibility|fingerprint|unlock|device admin|change lock|developer options|usb debugging|auto blocker|airplane|flight mode|hotspot|mobile data|bluetooth|wi fi|location|nfc)\b|भेज|हटाएं|हटाएँ|भुगतान|इंस्टॉल|साझा|कॉल""")
+    private val riskId = Regex("""(?i)send|publish|submit|checkout|purchase|payment|delete|erase|uninstall|install|upload|forward|share|placeorder|placecall|makecall|initiatecall|buy|transfer|btnpost|postbutton|btnpay|paybutton|pinnumber|signout|grantpermission|unsubscribe""")
+    private val protectedPage = Regex("""(?i)password|passkey|credential|accessibility|account|device.?admin|permission|security|secure.?lock|biometric|fingerprint|face.?recognition|screen.?lock|developer.?options|unknown.?apps|app.?install|factory.?reset|auto.?blocker|manage.?default|usb.?debugging""")
     private val secret = Regex("""(?i)password|passcode|pin.?code|one.?time|verification.?code|security.?code|\botp\b|\bpin\b|\bcvv\b|credit.?card|debit.?card|card.?number|authenticat(or|ion).?code|2fa|recovery.?phrase""")
     private val read = Regex("""(?i)^(what('?s| is| are) (on|this)|summari[sz]e|describe|read (this|the|my)|explain (this|the|my)|what does|tell me (what|about))\b""")
     private val guide = Regex("""(?i)^(where|how (do|can|to|would|should)|guide|highlight|show me (where|how)|point (me|out)|help me find|which (button|control))\b""")
@@ -69,6 +71,11 @@ object Guard {
         if (e?.secret == true || secret.containsMatchIn(label) || s.hasSecret && a.tool in setOf("type", "submit", "tap_xy", "swipe"))
             return handoff("This may be a protected field. Continue manually.")
         if (sensitiveApp(pkg) || sensitiveApp(s.app)) return confirm("$destination in $pkg")
+        if (s.app == "com.android.settings" && a.tool in setOf("tap","long_press","set_value","type","submit")) {
+            val title = s.elements.take(4).filter { it.role == "TextView" }.joinToString(" ") { it.label }
+            if (protectedPage.containsMatchIn(s.activity + " " + title)) return confirm(
+                "$destination in Settings\n" + title.take(180) + if (a.tool == "type") "\n“" + a["text"] + "”" else "")
+        }
         if (a.tool == "tap_xy" || a.tool == "swipe") {
             val points = if (a.tool == "tap_xy") a["x"] + "," + a["y"]
                 else a["x1"] + "," + a["y1"] + " → " + a["x2"] + "," + a["y2"]
@@ -81,13 +88,14 @@ object Guard {
         if (a.tool == "type") {
             if (a["text"].any { it.isISOControl() } || e?.editable != true)
                 return handoff("Use a single editable field without control characters.")
-            if (chat(pkg) || !task.contains(a["text"], true))
+            if (chat(pkg) || risk.containsMatchIn(label) || !task.contains(a["text"], true))
                 return confirm("Enter in $pkg\n“" + a["text"] + "”")
         }
         if (a.tool == "scroll" && a["dir"] in listOf("left", "right")) return confirm(a.label() + " " + a["dir"] + " in $pkg")
         if (a.tool in setOf("tap", "long_press", "set_value")) {
-            val verb = risk.find(label)?.value
-            if (chat(pkg) || verb != null || a.tool == "long_press" || shown.isBlank() ||
+            val resource = e?.viewId.orEmpty().substringAfterLast('/').filter { it.isLetterOrDigit() }
+            val verb = risk.find(label)?.value ?: riskId.find(resource)?.value
+            if (chat(pkg) || verb != null || a.tool == "long_press" || e?.label.isNullOrBlank() && a.tool == "tap" ||
                 pkg.contains("systemui") || pkg.contains("vending") && !label.contains("search", true)) {
                 val draft = s.elements.firstOrNull { it.editable && !it.secret && it.label.isNotBlank() }?.label
                 return confirm("$destination in $pkg" + (verb?.let { "\nAction · $it" } ?: "") +

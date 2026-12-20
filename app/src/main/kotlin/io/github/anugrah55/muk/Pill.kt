@@ -114,6 +114,20 @@ class Pill(private val service: MukService) {
         row.post { if (attached) move(params.x, params.y) }
     }
 
+    fun restoreAfterUnlock() {
+        if (!attached && !service.running && !service.consent.waiting) idle()
+    }
+
+    fun keepGuideClear(bounds: Box) {
+        if (!attached) return
+        row.post {
+            if (attached && shown in setOf("idle", "result")) {
+                positionSaved = false
+                move(params.x, if (bounds.y < area.height()/2) area.height()-d(178) else d(18))
+            }
+        }
+    }
+
     fun idle() {
         if (!prefs.getBoolean("ready", false) || !prefs.getBoolean("pill", true) ||
             service.locked || service.muk.foreground || service.muk.providers.active().isEmpty()) {
@@ -150,6 +164,8 @@ class Pill(private val service: MukService) {
             textSize = 15f
             isSingleLine = true
             background = null
+            highlightColor = Color.argb(90,255,255,255)
+            textCursorDrawable = service.rounded(Color.WHITE,1).apply { setSize(d(2),d(18)) }
             setText(initial)
             setSelection(length())
             imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING

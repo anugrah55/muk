@@ -51,6 +51,7 @@ class MukService : AccessibilityService() {
                 pill.remove()
                 return
             }
+            pill.restoreAfterUnlock()
             observer.windowChanged(event.packageName?.toString().orEmpty(), event.className?.toString().orEmpty())
         }
         changes.value = SystemClock.elapsedRealtimeNanos()
@@ -178,6 +179,7 @@ class MukService : AccessibilityService() {
                         "gate" -> "Stopped at confirmation"
                         else -> "Your turn"
                     }, report.summary, true)
+                    report.highlighted?.let(pill::keepGuideClear)
                     if (!report.options.eval && report.status in setOf("done","ask","handoff")) voice.speak(report.summary)
                 }
                 lastReport.value = report

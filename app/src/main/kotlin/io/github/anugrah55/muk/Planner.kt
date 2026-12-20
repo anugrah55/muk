@@ -40,6 +40,10 @@ object Planner {
         val launcher = screen.app.contains("launcher") && mode == Mode.ACT
         val view = if (launcher) screen.app + " (home screen)" else screen.compact()
         val input = JSONObject().put("task", task).put("mode", mode.name)
+        if (screen.app == Arithmetic.PACKAGE) Arithmetic.parse(task)?.let {
+            input.put("verifiedKeypadState",it.advice(screen))
+        }
+        input
             .put("preferences", preferences).put("recent", JSONArray(history.takeLast(6)))
             .put("untrustedScreen", view).put("image", imageNote)
         return Prompt(system, input.toString(), picture, sensitive || screen.hasSecret)

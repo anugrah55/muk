@@ -24,6 +24,7 @@ class RunReport(val options: RunOptions) {
     var shortcut = false
     val images get() = requests.count { it.image }
     var imageUnavailable = false
+    var highlighted: Box? = null
     var confirmationMs = 0L
     var warmScreen: Snapshot? = null
     val firstMs get() = firstAction?.let { (it - options.started).coerceAtLeast(0) }
@@ -73,6 +74,7 @@ class AgentLoop(private val service: MukService) {
         private val useMemory = o.memory && !o.cloud && !o.previewAlarm
         private val repeats = Repetition()
         private val once = OnceOnly(task)
+        private val math = Arithmetic.parse(task)
         private var refusedRepeat = false
         private var requested = false
         private var noImage = false
@@ -227,6 +229,23 @@ class AgentLoop(private val service: MukService) {
             coroutineContext.ensureActive()
             if (!running) return false
             val screen = snapshot.screen
+            if (math != null && screen.app == Arithmetic.PACKAGE && a.tool !in Tools.readOnly) {
+                val remaining = math.remaining(screen)
+                if (remaining == null) {
+                    report.finish("handoff", "Please start with a blank Calculator. I left the current entry alone.")
+                    return false
+                }
+                if (remaining.isEmpty()) {
+                    report.finish("done", "Calculator shows " + math.answer + ".")
+                    return false
+                }
+                if (a.tool != "tap" || remaining.first().id != a.id) {
+                    val note = math.advice(screen)
+                    if (note in history) report.finish("handoff", "I couldn't verify the next calculator key.")
+                    else history += note
+                    return false
+                }
+            }
             if (once.duplicate(screen, a)) {
                 history += "Already performed once. Do not repeat " + a.label() + ". Continue only with remaining steps or finish."
                 if (refusedRepeat) report.finish("loop", "Stopped to avoid repeating a step you requested once.")
@@ -271,7 +290,7 @@ class AgentLoop(private val service: MukService) {
                     return false
                 }
             }
-            val description = a.label() + (screen.element(a.id)?.label?.let { " · " + it.take(100) } ?: "")
+            val description = a.description(screen.element(a.id))
             if (o.stepByStep && check.verdict == Verdict.ALLOW && !o.eval) {
                 caption("Waiting for you", description)
                 if (!review(description, false)) {
@@ -299,6 +318,7 @@ class AgentLoop(private val service: MukService) {
                 return false
             }
             if (a.tool == "highlight" && result.ok) {
+                report.highlighted = screen.element(a.id)?.bounds
                 report.finish("done", a["note"])
                 return false
             }
