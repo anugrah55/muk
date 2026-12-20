@@ -16,6 +16,7 @@ class MukApp : Application() {
     var foreground = false
     val prefs by lazy { getSharedPreferences("muk", Context.MODE_PRIVATE) }
     val vault by lazy { Vault(getSharedPreferences("sealed", Context.MODE_PRIVATE)) }
+    val library by lazy { Library(vault) }
     val providers by lazy { Providers(prefs, vault) }
     val quota by lazy { Quota(object : BudgetStorage {
         override fun get(key: String) = prefs.getString(key, null)

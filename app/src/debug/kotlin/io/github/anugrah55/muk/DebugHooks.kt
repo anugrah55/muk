@@ -28,7 +28,7 @@ object DebugHooks {
         Log.i("MukEval", "RESULT status=" + report.status + " steps=" + report.steps.size +
             " requests=" + report.requests.size + " firstMs=" + report.firstMs +
             " totalMs=" + report.total + " gates=" + report.gates + " replay=" + report.replay +
-            " images=" + report.images + " noImage=" + report.imageUnavailable +
+            " miss=" + report.memoryMiss + " images=" + report.images + " noImage=" + report.imageUnavailable +
             " shortcut=" + report.shortcut + " confirmMs=" + report.confirmationMs +
             " eval=" + report.options.eval + " mode=" + report.options.mode)
     }

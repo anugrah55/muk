@@ -138,6 +138,7 @@ class MukService : AccessibilityService() {
         }
         val report = RunReport(options.copy(
             task = options.task.trim().take(2000),
+            memory = options.memory && (options.eval || muk.prefs.getBoolean("memory", true)),
             vision = if (!options.eval && muk.prefs.getBoolean("images", false)) "image" else options.vision,
             stepByStep = !options.eval && muk.prefs.getBoolean("steps", false)
         ))
@@ -181,6 +182,11 @@ class MukService : AccessibilityService() {
                 }
                 lastReport.value = report
                 DebugHooks.report(report)
+                if (!report.options.eval) scope.launch {
+                    try { muk.library.add(report) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { DebugHooks.error(e) }
+                }
             }
         }
         job?.start()

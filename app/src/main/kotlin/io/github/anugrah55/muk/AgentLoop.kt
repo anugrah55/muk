@@ -7,7 +7,7 @@ data class RunOptions(
     val task: String, val eval: Boolean = false, val vision: String = "auto",
     val started: Long = now(), val mode: Mode = Guard.mode(task),
     val stepByStep: Boolean = false, val preferences: String = "", val spoken: Boolean = false,
-    val previewAlarm: Boolean = false, val cloud: Boolean = false
+    val previewAlarm: Boolean = false, val cloud: Boolean = false, val memory: Boolean = true
 )
 data class StepTiming(val tool: String, val actionMs: Long, val settleMs: Long, val ok: Boolean)
 class RunReport(val options: RunOptions) {
@@ -19,6 +19,7 @@ class RunReport(val options: RunOptions) {
     var total = 0L
     var gates = 0
     var replay = false
+    var memoryMiss = false
     var shortcut = false
     val images get() = requests.count { it.image }
     var imageUnavailable = false
@@ -64,6 +65,11 @@ class AgentLoop(private val service: MukService) {
         private val o = report.options
         private val task = o.task
         private val history = mutableListOf<String>()
+        private val recording = Recording()
+        private val library = service.muk.library
+        private var preferences = o.preferences
+        private var pattern: TaskPattern? = null
+        private val useMemory = o.memory && !o.cloud && !o.previewAlarm
         private val repeats = Repetition()
         private val once = OnceOnly(task)
         private var refusedRepeat = false
@@ -77,9 +83,22 @@ class AgentLoop(private val service: MukService) {
                 report.finish("handoff", "Keep passwords, verification codes and card details private. Please do this part yourself.")
                 return
             }
-            val local = FastPath.parse(task, o.preferences)?.takeIf {
+            if (!o.eval) preferences = library.preferences()
+            val local = FastPath.parse(task, preferences)?.takeIf {
                 !o.cloud || it.tool in setOf("whatsapp", "dial", "alarm", "timer")
             }
+            perform(local)
+            val key = pattern ?: return
+            if (useMemory && !report.replay) {
+                recording.recipe(key, report)?.let { recipe ->
+                    try { library.save(recipe, o.eval) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { DebugHooks.error(e) }
+                }
+            }
+        }
+
+        private suspend fun perform(local: Act?) {
             var rounds = 0
             while (running && ++rounds <= 25) {
                 coroutineContext.ensureActive()
@@ -88,14 +107,28 @@ class AgentLoop(private val service: MukService) {
                 val base = report.warmScreen?.takeIf { rounds == 1 } ?: service.observer.read()
                 report.warmScreen = null
                 val s = base.screen
-                if (local != null && rounds == 1) {
-                    report.shortcut = true
-                    step(local, base)
-                    if (running) {
-                        val result = report.steps.lastOrNull()
-                        if (result?.ok == true) report.finish("done", completion(local))
-                        else report.finish("handoff", "Couldn't verify that shortcut. Check the target app.")
+                if (rounds == 1 && useMemory) {
+                    val key = TaskPattern.create(o.copy(preferences = preferences), s, local)
+                    pattern = key
+                    val saved = try { library.find(key, o.eval) }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { DebugHooks.error(e); null }
+                    if (saved != null) {
+                        caption("Saved task", key.title)
+                        val bound = saved.bind(local)
+                        if (bound != null) {
+                            report.replay = true
+                            shortcut(bound, base)
+                            return
+                        }
+                        if (local == null && replay(saved, base)) return
+                        report.memoryMiss = true
+                        history += "Saved task did not match the current controls. Recheck the screen. Do not repeat verified steps."
+                        if (local == null) continue
                     }
+                }
+                if (local != null && rounds == 1) {
+                    shortcut(local, base)
                     return
                 }
                 if (s.app.isEmpty() && history.isNotEmpty()) {
@@ -121,7 +154,7 @@ class AgentLoop(private val service: MukService) {
                 canAskForImage = !wanted && !noImage && o.vision == "auto"
                 val note = if ((!canAskForImage && picture.jpeg == null) || noImage)
                     "Image unavailable. Work from the text only." else picture.note
-                val prompt = Planner.prompt(task, o.mode, s, history, o.preferences, picture.jpeg, note)
+                val prompt = Planner.prompt(task, o.mode, s, history, preferences, picture.jpeg, note)
                 caption("Thinking", "Choosing the next step")
                 var snapshot = base
                 try { service.muk.brain.plan(prompt, attempts = report.requests) { a ->
@@ -142,6 +175,38 @@ class AgentLoop(private val service: MukService) {
                 }
             }
             if (report.status == "running") report.finish("limit", "Stopped after 25 steps. Please take over.")
+        }
+
+        private suspend fun shortcut(a: Act, base: Snapshot) {
+            report.shortcut = true
+            step(a, base)
+            if (running) {
+                if (report.steps.lastOrNull()?.ok == true) report.finish("done", completion(a))
+                else report.finish("handoff", "Couldn't verify that shortcut. Check the target app.")
+            }
+        }
+
+        private suspend fun replay(recipe: Recipe, base: Snapshot): Boolean {
+            var snapshot = base
+            for (saved in recipe.steps) {
+                coroutineContext.ensureActive()
+                if (service.locked || !running) return false
+                val a = saved.resolve(snapshot.screen) ?: return false
+                val count = report.steps.size
+                step(a, snapshot)
+                if (report.status != "running") {
+                    report.replay = true
+                    return true
+                }
+                if (count == report.steps.size || !report.steps.last().ok) return false
+                snapshot = service.observer.read()
+            }
+            val end = snapshot.screen
+            if (end.hasSecret || end.contentKey() != recipe.finalKey ||
+                o.mode == Mode.ACT && GoalCheck.unmet(task, end) != null) return false
+            report.replay = true
+            report.finish("done", recipe.answer.ifBlank { "Completed the saved steps." })
+            return true
         }
 
         private fun completion(a: Act) = when (a.tool) {
@@ -180,6 +245,7 @@ class AgentLoop(private val service: MukService) {
                 }
             }
             if (a.tool == "done" || a.tool == "ask_user") {
+                recording.last = screen
                 report.finish(if (a.tool == "done") "done" else "ask",
                     a["summary"].ifEmpty { a["question"] })
                 return false
@@ -221,7 +287,10 @@ class AgentLoop(private val service: MukService) {
             }
             if (result.ok && a.tool != "wait" && report.firstAction == null) report.firstAction = result.issuedAt
             report.steps += StepTiming(a.tool, result.actionMs, result.settleMs, result.ok)
-            if (result.ok) once.record(screen, a)
+            if (result.ok) {
+                once.record(screen, a)
+                if (useMemory && !report.shortcut) recording.note(screen, a)
+            }
             history += description + " → " + result.note
             if (result.handoff) { report.finish("handoff", result.note); return false }
             if (!result.ok && result.gated) {
