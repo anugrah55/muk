@@ -27,6 +27,30 @@ class ProbeReceiver : BroadcastReceiver() {
                 s.elements.forEach { Log.d("MukProbe", it.line()) }
             }
         }
+        if (intent.getBooleanExtra("importFreeKeys", false)) {
+            // Shell only. A private FIFO has no disk payload and auto-unlinks after this import.
+            val pipe = java.io.File(context.filesDir, "free-key-input")
+            if (pipe.exists()) return
+            android.system.Os.mkfifo(pipe.path, 384)
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val contents = pipe.bufferedReader().use { reader ->
+                        listOf(reader.readLine().orEmpty(), reader.readLine().orEmpty())
+                    }
+                    Catalog.defaults.take(2).zip(contents).forEach { (provider, key) ->
+                        if (key.length in 20..300) context.muk.providers.save(provider, key)
+                    }
+                    Log.i("MukProbe", "Saved providers=" + context.muk.providers.active().joinToString { it.id })
+                } catch (_: Exception) {
+                    Log.e("MukProbe", "Key import failed")
+                } finally {
+                    pipe.delete()
+                    pending.finish()
+                }
+            }
+            return
+        }
         if (!intent.getBooleanExtra("network", false)) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {

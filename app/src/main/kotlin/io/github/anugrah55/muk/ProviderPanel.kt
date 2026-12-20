@@ -8,7 +8,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,7 +51,7 @@ import java.util.UUID
     var rpm by remember { mutableStateOf(p.rpm.toString()) }
     var rpd by remember { mutableStateOf(p.rpd.toString()) }
     var vision by remember { mutableStateOf(p.vision) }
-    var secret by remember { mutableStateOf("") }
+    val secret = remember { TextFieldState() }
     var agreed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -67,9 +69,9 @@ import java.util.UUID
                 Field(name, "Name") { name = it }
                 Field(base, "HTTPS base URL ending in /v1") { base = it }
             }
-            OutlinedTextField(secret, { secret = it }, Modifier.fillMaxWidth(), singleLine = true,
+            OutlinedSecureTextField(state = secret, modifier = Modifier.fillMaxWidth(),
                 label = { Text(if (saved) "New key (optional)" else "API key") },
-                visualTransformation = PasswordVisualTransformation(),
+                textObfuscationMode = TextObfuscationMode.Hidden,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
             Field(model, "Model ID") { model = it }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -85,7 +87,7 @@ import java.util.UUID
                 "I meet the age, region and use rules above and have billing off."
                 else "This is my own free key and model with no paid usage enabled.") { agreed = it }
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-            WideButton("Save provider", agreed && !busy && (saved || secret.isNotBlank())) {
+            WideButton("Save provider", agreed && !busy && (saved || secret.text.isNotBlank())) {
                 val edited = p.copy(name = name.trim(), base = base.trim(), model = model.trim(),
                     rpm = rpm.toIntOrNull() ?: 0, rpd = rpd.toIntOrNull() ?: 0, vision = vision)
                 if (!edited.valid()) {
@@ -93,17 +95,17 @@ import java.util.UUID
                 } else {
                     busy = true
                     scope.launch {
-                        val result = withContext(Dispatchers.IO) { runCatching { store.save(edited, secret) } }
+                        val result = withContext(Dispatchers.IO) { runCatching { store.save(edited, secret.text.toString()) } }
                         busy = false
                         if (result.isSuccess) {
-                            secret = ""
+                            secret.clearText()
                             changed()
                         } else error = "Could not store that key. Re-enter the key when changing hosts."
                     }
                 }
             }
             if (saved) TextButton({ store.remove(p); changed() }) { Text("Remove key") }
-            TextButton({ if (p.custom && !saved) changed() else { secret = ""; open = false } }) { Text("Cancel") }
+            TextButton({ if (p.custom && !saved) changed() else { secret.clearText(); open = false } }) { Text("Cancel") }
         }
     }
 }
