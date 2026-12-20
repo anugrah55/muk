@@ -16,10 +16,10 @@ for try in 1 2 3 4 5 6; do
     adb shell settings --user "$user" put secure enabled_accessibility_services "$services"
     adb shell settings --user "$user" put secure accessibility_enabled 1
     sleep 1
-    if adb shell dumpsys accessibility | grep -q 'Service\[label=Muk, id=io.github.anugrah55.muk'; then
-        echo "Muk connected"
+    if adb shell dumpsys accessibility | grep -q 'Service\[label=\.muk, id=io.github.anugrah55.muk'; then
+        echo ".muk connected"
         exit 0
     fi
 done
-echo "Muk did not bind. Check App info for restricted settings." >&2
+echo ".muk did not bind. Check App info for restricted settings." >&2
 exit 1

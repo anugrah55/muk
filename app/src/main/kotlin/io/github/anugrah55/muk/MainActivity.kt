@@ -72,30 +72,30 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                 .verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Brand {
-                    if (page < 4) Text("Step " + (page + 1) + " of 4", color = MaterialTheme.colorScheme.primary)
+                    if (page < 4) StepCount(page + 1)
                     else if (page != 4) TextButton({ page = 4 }) { Text("Back") }
                 }
                 when (page) {
                     0 -> {
-                        Hero("Welcome", "Your phone, by voice.", "Speak or type a task. Muk can find settings, open apps and explain what’s on screen.") {
-                            Text("“Set an alarm for 6:30 tomorrow”", color = Lime)
+                        Hero("Welcome", "Your phone, by voice.", "Speak or type a task. .muk can find settings, open apps and explain what’s on screen.") {
+                            Text("“Set an alarm for 6:30 tomorrow”", color = MaterialTheme.colorScheme.onBackground)
                         }
                         Panel {
                             Title("You stay in control")
-                            Detail("Muk can read your screen and control apps using Accessibility. Confirm sensitive actions yourself. Stop via the pill, notification or volume down.")
+                            Detail(".muk can read your screen and control apps using Accessibility. Confirm sensitive actions yourself. Stop via the pill, notification or volume down.")
                             Title("What leaves this phone")
                             Detail("Enabled providers receive your task, instructions, recent steps and screen text. Screenshots can include chats. They’re sent when needed or requested and never saved to disk.")
-                            Detail("Free plans may use requests for training or human review. Avoid personal or confidential screens. There is no Muk server.")
+                            Detail("Free plans may use requests for training or human review. Avoid personal or confidential screens. There is no .muk server.")
                             if (BuildConfig.DEBUG) Detail("Developer build. Visible screen text is logged to local logcat while the service is on, even between tasks.")
                         }
                         WideButton("Review access") { page = 1 }
                     }
                     1 -> {
-                        Hero("Screen access", if (service == null) "Connect Muk" else "Muk is connected",
-                            "In Accessibility, open Installed apps or Downloaded apps, choose Muk and turn it on. Only grant access if you trust this build.")
+                        Hero("Screen access", if (service == null) "Connect .muk" else ".muk is connected",
+                            "In Accessibility, open Installed apps or Downloaded apps, choose .muk and turn it on. Only grant access if you trust this build.")
                         Panel {
                             Title("Restricted setting?")
-                            Detail("On Android 13 and newer, sideloaded apps can be blocked. In App info, open the ⋮ menu and choose Allow restricted settings. Return here to enable Muk.")
+                            Detail("On Android 13 and newer, sideloaded apps can be blocked. In App info, open the ⋮ menu and choose Allow restricted settings. Return here to enable .muk.")
                             OutlinedButton({ context.openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:" + context.packageName) }) { Text("App info") }
                             FilledTonalButton({ context.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }) { Text("Accessibility settings") }
                         }
@@ -115,13 +115,13 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                         }
                         Panel {
                             Title("Battery optimisation")
-                            Detail(if (unbounded) "Muk is unrestricted." else "Optional. Choose All apps, find Muk and select Don’t optimise to keep the pill available.")
+                            Detail(if (unbounded) ".muk is unrestricted." else "Optional. Choose All apps, find .muk and select Don’t optimise to keep the pill available.")
                             if (!unbounded) OutlinedButton({ context.openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }) { Text("Battery settings") }
                         }
                         WideButton("Choose free providers") { page = 3 }
                     }
                     3, 5 -> {
-                        Hero("Your keys", "Choose your providers", "Start with Groq. Add Gemini for eligible, non-private image tasks. Use keys from free accounts with billing disabled. Muk cannot see your billing plan.")
+                        Hero("Your keys", "Choose your providers", "Start with Groq. Add Gemini for eligible, non-private image tasks. Use keys from free accounts with billing disabled. .muk cannot see your billing plan.")
                         ProviderList { refresh++ }
                         if (page == 3) WideButton("Finish setup", ready && service != null) {
                             app.prefs.edit().putBoolean("ready", true).apply()
@@ -129,8 +129,8 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                         }
                     }
                     4 -> {
-                        Hero("Assistant", if (service == null) "Reconnect Muk" else "Ready when you are",
-                            if (service == null) "Enable Muk in Accessibility to start." else "Volume down stops a running task.")
+                        Hero("Assistant", if (service == null) "Reconnect .muk" else "Ready when you are",
+                            if (service == null) "Enable .muk in Accessibility to start." else "Volume down stops a running task.")
                         if (service == null) WideButton("Open Accessibility") { context.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
                         Panel {
                             Title("Settings")

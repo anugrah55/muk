@@ -29,7 +29,7 @@ object Catalog {
             "Optional vision provider for eligible adult developers using public, non-personal data for professional projects. Google may train on free requests and humans may review them. Do not send private data. Free use is unavailable for apps offered in the EEA, UK or Switzerland. Check your project limits in AI Studio."),
         Provider("router", "OpenRouter", "https://openrouter.ai/api/v1", "openrouter/free",
             20, 50, true, "https://openrouter.ai/settings/keys",
-            "Only the free router or :free models. Hosts may have different training and review rules. Muk asks for hosts that decline data collection. Safety screening still applies.")
+            "Only the free router or :free models. Hosts may have different training and review rules. .muk asks for hosts that decline data collection. Safety screening still applies.")
     )
 }
 
