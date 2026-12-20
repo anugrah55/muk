@@ -14,7 +14,7 @@ import kotlin.coroutines.coroutineContext
 import kotlin.time.TimeSource
 
 data class Prompt(val system: String, val user: String, val jpegBase64: String? = null, val privateScreen: Boolean = false) {
-    val estimate get() = (system.length + user.length) / 3 + 450 + if (jpegBase64 != null) 2048 else 0
+    val estimate get() = (system.length + user.length) / 3 + 512 + if (jpegBase64 != null) 2048 else 0
 }
 
 class ModelFailure(val explanation: String, val status: Int = 0, val retryMs: Long = 0) : Exception(explanation)

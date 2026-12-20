@@ -35,7 +35,12 @@ object Catalog {
     )
 }
 
-class Providers(private val prefs: SharedPreferences, private val vault: Vault) {
+interface ProviderSource {
+    fun active(): List<Provider>
+    fun key(p: Provider): String?
+}
+
+class Providers(private val prefs: SharedPreferences, private val vault: Vault) : ProviderSource {
     fun all(): List<Provider> {
         val extra = prefs.getStringSet("providers", emptySet()).orEmpty().sorted().map {
             Provider(it, "", "", "", 2, 10, false, custom = true)
@@ -51,12 +56,12 @@ class Providers(private val prefs: SharedPreferences, private val vault: Vault) 
             )
         }
     }
-    fun active() = all().filter { it.valid() && vault.contains(it.secretId) }
+    override fun active() = all().filter { it.valid() && vault.contains(it.secretId) }
     fun hasKey(p: Provider) = vault.contains(p.secretId)
-    fun key(p: Provider) = vault.read(p.secretId)
+    override fun key(p: Provider) = vault.read(p.secretId)
 
     @Synchronized fun save(p: Provider, newKey: String) {
-        require(p.valid())
+        require(p.valid() && newKey.trim().none { it.isISOControl() || it.isWhitespace() })
         val old = all().find { it.id == p.id }
         if (newKey.isNotBlank()) vault.put(p.secretId, newKey.trim())
         check(hasKey(p))

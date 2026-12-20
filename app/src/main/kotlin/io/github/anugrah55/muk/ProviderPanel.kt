@@ -63,9 +63,23 @@ import java.util.UUID
             Text("Get a " + p.name + " key ↗")
         }
         if (saved) {
-            Detail("Requests today on this phone · " + context.muk.quota.today(p) +
-                if (p.id == "gemini") " (Pacific time)" else "")
-            context.muk.quota.blocked(p, 0)?.let { Detail(it) }
+            var usage by remember(p) { mutableStateOf("") }
+            LaunchedEffect(p, testResult) {
+                val quota = context.muk.quota
+                val day = when (p.id) {
+                    "gemini" -> " (Pacific time)"
+                    "router" -> " (UTC)"
+                    else -> ""
+                }
+                while (true) {
+                    usage = "Requests today · " + quota.today(p) + day +
+                        "\nLast minute · " + quota.inLastMinute(p) + " requests" +
+                        "\nCounts on this phone only." +
+                        quota.blocked(p, 1)?.let { "\n$it" }.orEmpty()
+                    kotlinx.coroutines.delay(5000)
+                }
+            }
+            Detail(usage)
             OutlinedButton(enabled = !busy, onClick = {
                 busy = true
                 scope.launch {

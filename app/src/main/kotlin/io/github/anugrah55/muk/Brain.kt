@@ -3,9 +3,10 @@ package io.github.anugrah55.muk
 import kotlinx.coroutines.*
 import kotlin.coroutines.coroutineContext
 
-class Brain(private val providers: Providers, private val quota: Quota,
-            private val client: ChatClient = ChatClient()) {
-    fun warm() = Routing.candidates(providers.active(), false, false).firstOrNull()?.let(client::warm)
+class Brain(private val providers: ProviderSource, private val quota: Quota,
+            private val client: ChatClient = ChatClient(), private val clock: () -> Long = ::now) {
+    fun warm() = Routing.candidates(providers.active(), false, false)
+        .firstOrNull { quota.blocked(it, 1) == null }?.let(client::warm)
 
     suspend fun plan(
         prompt: Prompt, only: Provider? = null, attempts: MutableList<ModelTiming>,
@@ -30,7 +31,7 @@ class Brain(private val providers: Providers, private val quota: Quota,
                 reason = p.name + " · " + block
                 continue
             }
-            val timing = ModelTiming(p.id, prompt.jpegBase64 != null).apply { sentAt = now() }
+            val timing = ModelTiming(p.id, prompt.jpegBase64 != null).apply { sentAt = clock() }
             attempts += timing
             var cooldown = 0L
             try {

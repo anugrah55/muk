@@ -33,6 +33,18 @@ class QuotaTest {
         assertEquals(0, quota.today(p))
         assertNotNull(quota.reserve(p, 10))
     }
+    @Test fun routerUsesUtcMidnightButKeepsTheRollingMinute() {
+        time = Instant.parse("2026-12-20T23:59:59Z").toEpochMilli()
+        val p = router.copy(rpd=1,rpm=1)
+        assertNotNull(quota.reserve(p,20))
+        time += 2000L
+        assertEquals(0, quota.today(p))
+        assertEquals(1, quota.inLastMinute(p))
+        assertNull(quota.reserve(p,20))
+        time += 60000L
+        assertNotNull(quota.reserve(p,20))
+    }
+
     @Test fun cooldownAndTokenPressureAreIndependent() {
         val reservation = quota.reserve(groq, 7000)!!
         assertNull(quota.reserve(groq, 1001))

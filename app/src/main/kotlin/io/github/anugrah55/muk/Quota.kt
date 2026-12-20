@@ -36,10 +36,22 @@ class Quota(private val storage: BudgetStorage, private val clock: () -> Long = 
         storage.set(key, json.toString())
     }
     private fun dayStart(now: Long, p: Provider): Long {
-        val zone = if (p.host == "generativelanguage.googleapis.com") ZoneId.of("America/Los_Angeles") else ZoneId.systemDefault()
+        val zone = when (p.host) {
+            "generativelanguage.googleapis.com" -> ZoneId.of("America/Los_Angeles")
+            "openrouter.ai" -> ZoneId.of("UTC")
+            else -> ZoneId.systemDefault()
+        }
         return Instant.ofEpochMilli(now).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
     }
-    private fun cut(now: Long, p: Provider) = if (p.host == "generativelanguage.googleapis.com") dayStart(now, p) else now - 86_400_000L
+    private fun cut(now: Long, p: Provider) = when (p.host) {
+        "generativelanguage.googleapis.com", "openrouter.ai" -> dayStart(now, p)
+        else -> now - 86_400_000L
+    }
+
+    @Synchronized fun inLastMinute(p: Provider): Int {
+        val since = clock() - 60_000L
+        return load(bucket(p)).entries.count { it.at > since }
+    }
     @Synchronized fun today(p: Provider): Int {
         val since = dayStart(clock(), p)
         return load(bucket(p)).entries.count { it.at >= since }
