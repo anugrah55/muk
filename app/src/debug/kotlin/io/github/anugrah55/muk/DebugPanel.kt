@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Base64
 import android.util.Log
-import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,7 +24,7 @@ object DebugPanel {
     var status by mutableStateOf("Select a tool. The panel moves to the background before it runs.")
 
     @Composable fun Controls() {
-        val activity = LocalContext.current as ComponentActivity
+        val activity = LocalActivity.current ?: return
         var show by remember { mutableStateOf(false) }
         var selected by remember { mutableStateOf("tap") }
         var args by remember { mutableStateOf(mapOf<String, String>()) }

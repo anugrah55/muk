@@ -3,7 +3,6 @@
     <string name="app_name">.muk</string>
     <string name="service_description">.muk reads visible app controls, can take screenshots and can tap, swipe and type for tasks you start. Selected cloud providers may receive screen contents. Press volume down during a run to stop.</string>
     <string name="service_summary">Help with tasks you start on this phone</string>
-    <color name="ink">#000000</color>
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#FFFFFF</item>
