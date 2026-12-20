@@ -80,7 +80,7 @@ class Hands(private val service: MukService) {
             "notifications" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
             "quick_settings" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
             "wait" -> { delay(action.num("ms").toLong()); true }
-            "highlight" -> { visuals.highlight(b!!, action["note"]); true }
+            "highlight" -> { visuals.highlight(b!!, action["note"], s.app); true }
             "ask_user", "done" -> true
             else -> false
         }

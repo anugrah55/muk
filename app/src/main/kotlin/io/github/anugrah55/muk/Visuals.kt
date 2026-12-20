@@ -14,6 +14,11 @@ class Visuals(private val service: MukService) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private var job: Job? = null
     private var view: View? = null
+    private var guidePackage: String? = null
+    fun windowChanged(pkg: String) {
+        val previous = guidePackage ?: return
+        if (pkg.isNotEmpty() && pkg != previous) clear()
+    }
     private val density = service.resources.displayMetrics.density
 
     fun mark(x: Int, y: Int, startX: Int = x, startY: Int = y) {
@@ -31,7 +36,7 @@ class Visuals(private val service: MukService) {
         }
     }
 
-    fun highlight(bounds: Box, note: String) {
+    fun highlight(bounds: Box, note: String, pkg: String) {
         show(9000) { canvas, p ->
             val d = density
             val r = RectF(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
@@ -75,6 +80,7 @@ class Visuals(private val service: MukService) {
             canvas.drawPath(pointer, p)
             lines.take(4).forEachIndexed { i, text -> canvas.drawText(text, 30*d, top + (28+i*21)*d, p) }
         }
+        guidePackage = pkg
     }
 
     private fun show(duration: Long, draw: (Canvas, Paint) -> Unit) {
@@ -98,6 +104,7 @@ class Visuals(private val service: MukService) {
     }
 
     fun clear() {
+        guidePackage = null
         job?.cancel()
         job = null
         view?.let { runCatching { wm.removeViewImmediate(it) } }

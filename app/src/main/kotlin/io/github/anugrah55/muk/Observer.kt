@@ -53,10 +53,11 @@ class Observer(private val service: AccessibilityService) {
             ?: surfaces.firstOrNull { it.isActive }?.title?.toString()?.let { "window " + Redact.safe(it).take(100) }.orEmpty()
         var visited = 0
         var privateWindow = blocked
+        var complete = true
 
         suspend fun walk(n: AccessibilityNodeInfo, depth: Int, parent: String) {
             coroutineContext.ensureActive()
-            if (depth > 55 || visited++ > 1500 || out.size >= 300) return
+            if (depth > 55 || visited++ > 1500 || out.size >= 300) { complete = false; return }
             if (n.packageName?.toString() == service.packageName) return
             val area = Rect().also(n::getBoundsInScreen)
             val visible = n.isVisibleToUser && area.intersect(bounds) && !area.isEmpty
@@ -70,6 +71,7 @@ class Observer(private val service: AccessibilityService) {
             val interactive = n.isClickable || n.isLongClickable || n.isEditable ||
                 n.isScrollable || n.isCheckable || range != null
             if (visible && secret) privateWindow = true
+            if (visible && title.length > 260 || n.childCount > 250) complete = false
             val start = out.size
             if (visible && (interactive || label.isNotBlank())) {
                 val id = start + 1
@@ -85,7 +87,7 @@ class Observer(private val service: AccessibilityService) {
             val childContext = if (interactive) "$label $viewId".trim() else parent
             val firstChild = out.size
             for (i in 0 until n.childCount.coerceAtMost(250)) {
-                if (visited > 1500 || out.size >= 300) break
+                if (visited > 1500 || out.size >= 300) { complete = false; break }
                 n.getChild(i)?.let { walk(it, depth + 1, childContext) }
             }
             // A tappable row often owns a separate TextView carrying the actual verb.
@@ -111,6 +113,6 @@ class Observer(private val service: AccessibilityService) {
                 else e
             }
         }
-        return Snapshot(Screen(app, activity, out, bounds.width(), bounds.height(), privateWindow), refs)
+        return Snapshot(Screen(app, activity, out, bounds.width(), bounds.height(), privateWindow, complete), refs)
     }
 }

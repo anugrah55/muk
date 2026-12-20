@@ -136,10 +136,11 @@ class Recording {
                 report.options.eval && report.status == "gate")) return Recipe(pattern, emptyList())
         if (!usable || report.status != "done" || report.steps.any { !it.ok } || report.gates > 0 ||
             Guard.privatePackage(pattern.app) || Guard.personal(pattern.title) || Guard.secretText(report.summary)) return null
-        if (steps.lastOrNull()?.action?.tool == "highlight") return Recipe(pattern, steps.toList())
         val screen = last ?: return null
         if (screen.hasSecret || Guard.privatePackage(screen.app)) return null
         val reading = report.options.mode != Mode.ACT
+        if (reading && !screen.complete) return null
+        if (steps.lastOrNull()?.action?.tool == "highlight") return Recipe(pattern, steps.toList(), screen.contentKey())
         if (reading && (report.images > 0 || screen.poor || screen.elements.any { Guard.personal(it.label) })) return null
         if (!reading && steps.isEmpty()) return null
         return Recipe(pattern, steps.toList(), screen.contentKey(), if (reading) report.summary else "")

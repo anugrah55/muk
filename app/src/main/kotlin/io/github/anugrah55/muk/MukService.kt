@@ -48,9 +48,11 @@ class MukService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             if (locked) {
                 if (running) stop("lock")
+                visuals.clear()
                 pill.remove()
                 return
             }
+            visuals.windowChanged(event.packageName?.toString().orEmpty())
             pill.restoreAfterUnlock()
             observer.windowChanged(event.packageName?.toString().orEmpty(), event.className?.toString().orEmpty())
         }

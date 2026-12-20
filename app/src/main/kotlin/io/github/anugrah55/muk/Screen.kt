@@ -38,7 +38,7 @@ data class Element(
 
 data class Screen(
     val app: String, val activity: String, val elements: List<Element>,
-    val width: Int, val height: Int, val privateWindow: Boolean = false
+    val width: Int, val height: Int, val privateWindow: Boolean = false, val complete: Boolean = true
 ) {
     fun element(id: Int?) = elements.firstOrNull { it.id == id }
     val fingerprint by lazy { listOf(app, activity, elements).hashCode() }

@@ -134,6 +134,9 @@ class AgentLoop(private val service: MukService) {
                     shortcut(local, base)
                     return
                 }
+                if (o.mode == Mode.GUIDE) {
+                    Guide.directions(task, s)?.let { step(it, base); return }
+                }
                 if (s.app.isEmpty() && history.isNotEmpty()) {
                     report.finish("handoff", "Android has hidden this screen. Open the target page manually.")
                     return
@@ -200,6 +203,8 @@ class AgentLoop(private val service: MukService) {
 
         private suspend fun replay(recipe: Recipe, base: Snapshot): Boolean {
             var snapshot = base
+            if (o.mode != Mode.ACT && (!base.screen.complete || base.screen.hasSecret ||
+                    base.screen.contentKey() != recipe.finalKey)) return false
             for (saved in recipe.steps) {
                 coroutineContext.ensureActive()
                 if (service.locked || !running) return false
@@ -238,10 +243,11 @@ class AgentLoop(private val service: MukService) {
 
         // All action sources, including local shortcuts, enter through this policy boundary.
         // False stops consumption of the current streamed batch immediately.
-        private suspend fun step(a: Act, snapshot: Snapshot): Boolean {
+        private suspend fun step(proposed: Act, snapshot: Snapshot): Boolean {
             coroutineContext.ensureActive()
             if (!running) return false
             val screen = snapshot.screen
+            val a = if (o.mode == Mode.GUIDE) Guide.verify(task, screen, proposed) else proposed
             if (math != null && screen.app == Arithmetic.PACKAGE && a.tool !in Tools.readOnly) {
                 val remaining = math.remaining(screen)
                 if (remaining == null) {
@@ -331,6 +337,7 @@ class AgentLoop(private val service: MukService) {
                 return false
             }
             if (a.tool == "highlight" && result.ok) {
+                recording.last = screen
                 report.highlighted = screen.element(a.id)?.bounds
                 report.finish("done", a["note"])
                 return false
