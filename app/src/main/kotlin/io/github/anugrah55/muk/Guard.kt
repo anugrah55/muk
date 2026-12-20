@@ -1,0 +1,85 @@
+package io.github.anugrah55.muk
+
+enum class Mode { ACT, GUIDE, READ }
+enum class Verdict { ALLOW, CONFIRM, HANDOFF }
+data class Check(val verdict: Verdict, val reason: String = "")
+
+object Guard {
+    private val message = Regex("""(?i)whatsapp|messag|telegram|signal|instagram|snapchat|gm$|email|mail|twitter|facebook|discord|slack|teams|chat|reddit|linkedin|threads|outlook|skype|viber|tiktok""")
+    private val sensitive = Regex("""(?i)bank|payments?|wallet|paypal|gpay|paytm|phonepe|cashapp|authenticator|passwor|keychain|packageinstaller|permissioncontroller|credential|securefolder|dialer|incallui|security|devicepolicy|keyguard|accountmanager|biometric|installservice|samsungpass""")
+    private val risk = Regex("""(?i)\b(send|sending|reply|forward|post|publish|upload|submit|comment|like|follow|subscribe|unfollow|invite|call|dial|pay|payment|purchase|buy|order|checkout|transfer|donate|book|reserve|bid|delete|remove|trash|erase|discard|clear|reset|archive|install|uninstall|update|share|export|copy link|sync|grant|allow|agree|accept|confirm|approve|authori[sz]e|save|apply|connect|pair|join|sign in|sign out|log in|log out|security|account|block|report|factory|disable|enable|cancel subscription|force stop|revoke|unsubscribe|unblock|permission|permissions|privacy|accessibility|fingerprint|unlock|device admin|change lock|developer options|usb debugging|auto blocker|airplane|flight mode|hotspot|mobile data|bluetooth|wi fi|location|nfc)\b|भेज|हटाएं|हटाएँ|भुगतान|इंस्टॉल|साझा|कॉल""")
+    private val secret = Regex("""(?i)password|passcode|pin.?code|one.?time|verification.?code|security.?code|\botp\b|\bpin\b|\bcvv\b|credit.?card|debit.?card|card.?number|authenticat(or|ion).?code|2fa|recovery.?phrase""")
+    private val read = Regex("""(?i)^(what('?s| is| are) (on|this)|summari[sz]e|describe|read (this|the|my)|explain (this|the|my)|what does|tell me (what|about))\b""")
+    private val guide = Regex("""(?i)^(where|how (do|can|to|would)|guide|highlight|show me (where|how)|point (me|out)|help me find|which (button|control))\b""")
+
+    fun mode(task: String): Mode {
+        val s = task.trim().replace('’', '\'').replace(Regex("(?i)^(please |can you |could you )+"), "")
+        return when {
+            guide.containsMatchIn(s) -> Mode.GUIDE
+            read.containsMatchIn(s) -> Mode.READ
+            else -> Mode.ACT
+        }
+    }
+    fun chat(pkg: String) = message.containsMatchIn(pkg)
+    fun sensitiveApp(pkg: String) = sensitive.containsMatchIn(pkg)
+    fun secretText(value: String) = Redact.privateText(value) || secret.containsMatchIn(value)
+    private fun words(value: String) = value.replace(Regex("([a-z])([A-Z])"), "$1 $2")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    fun privatePackage(pkg: String) = chat(pkg) || sensitiveApp(pkg) ||
+        Regex("""(?i)contacts|calendar|gallery|photos|documentsui|systemui|health|permissioncontroller""").containsMatchIn(pkg)
+
+    private fun handoff(reason: String) = Check(Verdict.HANDOFF, reason)
+    private fun confirm(reason: String) = Check(Verdict.CONFIRM, reason)
+    private val allow = Check(Verdict.ALLOW)
+
+    fun evaluate(a: Act, s: Screen, mode: Mode, task: String): Check {
+        if (mode != Mode.ACT && a.tool !in Tools.readOnly) return handoff("Guidance and screen reading cannot change your phone.")
+        if (a.tool in Tools.readOnly) return allow
+        if (a.tool in setOf("type", "whatsapp", "maps", "youtube", "play_store")) {
+            val content = listOf(a["text"], a["message"], a["query"]).joinToString(" ").trim()
+            if (secretText(content) || secretText(task) || content.matches(Regex("""[\d -]{4,8}""")))
+                return handoff("Enter passwords, verification codes and card details yourself.")
+        }
+        if (a.tool == "whatsapp") return confirm("WhatsApp message to " + a["contact"] + "\n“" + a["message"] + "”")
+        if (a.tool == "dial") return confirm("Open the dialer for " + a["number"] + ". You place the call.")
+        if (a.tool in listOf("youtube", "play_store", "maps") && !task.contains(a["query"], true))
+            return confirm(a.label() + "\n“" + a["query"] + "”")
+        if (a.tool in Tools.navigation) return allow
+        val e = s.element(a.id)
+        if (a.usesElement && (e == null || !e.enabled)) return handoff("That control is missing or disabled.")
+        if (s.app.isBlank()) return handoff("Switch to the app you want to control.")
+        val label = e?.let { words(it.label + " " + it.viewId + " " + it.context) }.orEmpty()
+        val pkg = e?.owner?.ifBlank { null } ?: s.app
+        val shown = e?.label?.ifBlank { e.viewId.substringAfterLast('/') }.orEmpty().take(160)
+        val destination = if (shown.isEmpty()) a.label() else a.label() + " · " + shown
+        if (e?.secret == true || secret.containsMatchIn(label) || s.hasSecret && a.tool in setOf("type", "submit", "tap_xy", "swipe"))
+            return handoff("This may be a protected field. Continue manually.")
+        if (sensitiveApp(pkg) || sensitiveApp(s.app)) return confirm("$destination in $pkg")
+        if (a.tool == "tap_xy" || a.tool == "swipe") {
+            val points = if (a.tool == "tap_xy") a["x"] + "," + a["y"]
+                else a["x1"] + "," + a["y1"] + " → " + a["x2"] + "," + a["y2"]
+            return confirm("Unlabelled " + a.tool + " in $pkg at $points on the 0–1000 grid")
+        }
+        if (a.tool == "submit") {
+            val field = e?.label.orEmpty()
+            return confirm((if (chat(pkg)) "Send" else "Submit") + " in $pkg\n“$field”")
+        }
+        if (a.tool == "type") {
+            if (a["text"].any { it.isISOControl() } || e?.editable != true)
+                return handoff("Use a single editable field without control characters.")
+            if (chat(pkg) || !task.contains(a["text"], true))
+                return confirm("Enter in $pkg\n“" + a["text"] + "”")
+        }
+        if (a.tool == "scroll" && a["dir"] in listOf("left", "right")) return confirm(a.label() + " " + a["dir"] + " in $pkg")
+        if (a.tool in setOf("tap", "long_press", "set_value")) {
+            val verb = risk.find(label)?.value
+            if (chat(pkg) || verb != null || a.tool == "long_press" || shown.isBlank() ||
+                pkg.contains("systemui") || pkg.contains("vending") && !label.contains("search", true)) {
+                val draft = s.elements.firstOrNull { it.editable && !it.secret && it.label.isNotBlank() }?.label
+                return confirm("$destination in $pkg" + (verb?.let { "\nAction · $it" } ?: "") +
+                    (if (draft != null && chat(pkg)) "\nDraft · $draft" else ""))
+            }
+        }
+        return allow
+    }
+}
