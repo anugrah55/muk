@@ -201,7 +201,44 @@ class Pill(private val service: MukService) {
         }
     }
 
+    private fun dismiss() {
+        service.voice.silence()
+        idle()
+    }
+
+    /** Keep the full response available until dismissed. Only the compact preview times out. */
+    private fun expand(state: String, caption: String) {
+        if (service.running || service.locked) return
+        reset("reading")
+        val heading = txt(state, true).apply {
+            textSize = 16f
+            setPadding(0, 0, 0, d(10))
+        }
+        drag(heading) { dismiss() }
+        val scroll = object : ScrollView(service) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val limit = minOf(area.height() / 2, View.MeasureSpec.getSize(heightMeasureSpec))
+                super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
+            }
+        }
+        scroll.addView(TextView(service).apply {
+            text = caption
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setLineSpacing(d(3).toFloat(), 1f)
+        })
+        row.addView(LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(d(15), d(13), d(10), d(15))
+            addView(heading)
+            addView(scroll)
+        }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        icon(R.drawable.ic_stop, "Dismiss", true) { dismiss() }
+        show()
+    }
+
     fun status(state: String, caption: String, finished: Boolean = false) {
+        val longAnswer = finished && (caption.length > 100 || caption.count { it == '\n' } >= 3)
         if (shown != "active" || finished) {
             reset(if (finished) "result" else "active")
             val group = LinearLayout(service).apply {
@@ -215,14 +252,17 @@ class Pill(private val service: MukService) {
                 }
             }
             row.addView(group, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            drag(group) { if (finished) idle() }
+            drag(group) {
+                if (longAnswer) expand(state, caption)
+                else if (finished) dismiss()
+            }
             if (finished) {
                 icon(R.drawable.ic_type, "New task") { input() }
-                icon(R.drawable.ic_stop, "Dismiss", true) { idle() }
+                icon(R.drawable.ic_stop, "Dismiss", true) { dismiss() }
             } else icon(R.drawable.ic_stop, "Stop", true) { service.stop("pill") }
             show()
         }
-        title?.text = state
+        title?.text = if (longAnswer) "$state · Tap to read" else state
         detail?.text = caption
         detail?.visibility = if (caption.isBlank()) View.GONE else View.VISIBLE
         if (finished) idleTimer = service.scope.launch {
