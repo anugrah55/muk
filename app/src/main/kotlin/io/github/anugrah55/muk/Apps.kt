@@ -41,6 +41,9 @@ class Apps(private val context: Context) {
 
     suspend fun open(name: String): Boolean {
         val pkg = find(name) ?: return false
+        if (pkg == "com.android.settings") {
+            return launch(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        }
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         return launch(intent)
     }

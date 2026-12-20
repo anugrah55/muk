@@ -103,6 +103,14 @@ class Observer(private val service: AccessibilityService) {
         }
 
         for (root in roots) walk(root, 0, "")
+        if (app == "com.android.settings") {
+            val personal = Regex("(?i)(samsung|google|mi|oneplus) account")
+            out.replaceAll { e ->
+                if (personal.containsMatchIn(e.context + " " + e.label))
+                    e.copy(label = "Account", context = "Account")
+                else e
+            }
+        }
         return Snapshot(Screen(app, activity, out, bounds.width(), bounds.height(), privateWindow), refs)
     }
 }
