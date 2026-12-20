@@ -60,7 +60,10 @@ object SpeechProbe {
                 Log.i("MukVoice", "fixture did not produce a phrase. " + it)
                 service.pill.idle()
             },
-            localOnly = true, audio = read, ready = { ready.complete(Unit) }
+            localOnly = true, audio = read, ready = { ready.complete(Unit) },
+            // The recognizer detected the endpoint. Stop supplying synthetic silence now,
+            // just as a microphone source stops recording the utterance.
+            endpoint = { if (end.get() > 0) producer.cancel() }
         )
     }
 }

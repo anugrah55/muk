@@ -27,7 +27,8 @@ class Voice(private val service: MukService) {
         onError: (String) -> Unit,
         localOnly: Boolean = false,
         audio: android.os.ParcelFileDescriptor? = null,
-        ready: () -> Unit = {}
+        ready: () -> Unit = {},
+        endpoint: () -> Unit = {}
     ) {
         cancel()
         if (!service.granted(Manifest.permission.RECORD_AUDIO)) {
@@ -73,7 +74,10 @@ class Voice(private val service: MukService) {
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() {
-                    if (token == mine) endedAt = now()
+                    if (token == mine && endedAt == 0L) {
+                        endedAt = now()
+                        endpoint()
+                    }
                 }
                 override fun onError(error: Int) {
                     if (token != mine) return
