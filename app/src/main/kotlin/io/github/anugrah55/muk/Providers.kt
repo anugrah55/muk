@@ -8,13 +8,15 @@ data class Provider(
     val rpm: Int, val rpd: Int, val vision: Boolean, val keyPage: String = "",
     val note: String = "", val custom: Boolean = false
 ) {
+    val host get() = base.toHttpUrlOrNull()?.host.orEmpty().trimEnd('.')
     val endpoint get() = base.trimEnd('/') + "/chat/completions"
     val secretId get() = "provider/$id/" + base.trimEnd('/')
     fun valid(): Boolean {
         val url = base.toHttpUrlOrNull() ?: return false
         if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() ||
             url.query != null || url.fragment != null || rpm < 1 || rpd < 1 || model.isBlank()) return false
-        if (url.host == "openrouter.ai" && model != "openrouter/free" && !model.endsWith(":free")) return false
+        if (custom && Catalog.defaults.any { it.host == host }) return false
+        if (host == "openrouter.ai" && model != "openrouter/free" && !model.endsWith(":free")) return false
         return name.isNotBlank() && model.none { it.isWhitespace() }
     }
 }

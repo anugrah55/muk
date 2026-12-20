@@ -22,7 +22,7 @@ class Quota(private val storage: BudgetStorage, private val clock: () -> Long = 
     private data class Window(val entries: MutableList<Entry>, var until: Long)
     private val windows = mutableMapOf<String, Window>()
 
-    private fun bucket(p: Provider) = "requests/" + java.net.URI(p.base).host.lowercase()
+    private fun bucket(p: Provider) = "requests/" + p.host
     private fun load(key: String): Window = windows.getOrPut(key) {
         val json = JSONArray(storage.get(key) ?: "[0]")
         Window((1 until json.length()).mapTo(mutableListOf()) { index ->
@@ -36,27 +36,43 @@ class Quota(private val storage: BudgetStorage, private val clock: () -> Long = 
         storage.set(key, json.toString())
     }
     private fun dayStart(now: Long, p: Provider): Long {
-        val zone = if (p.id == "gemini") ZoneId.of("America/Los_Angeles") else ZoneId.systemDefault()
+        val zone = if (p.host == "generativelanguage.googleapis.com") ZoneId.of("America/Los_Angeles") else ZoneId.systemDefault()
         return Instant.ofEpochMilli(now).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
     }
-    private fun cut(now: Long, p: Provider) = if (p.id == "gemini") dayStart(now, p) else now - 86_400_000L
+    private fun cut(now: Long, p: Provider) = if (p.host == "generativelanguage.googleapis.com") dayStart(now, p) else now - 86_400_000L
     @Synchronized fun today(p: Provider): Int {
         val since = dayStart(clock(), p)
         return load(bucket(p)).entries.count { it.at >= since }
     }
+    /** Describe only a local admission decision. This is never the provider's remaining balance. */
+    @Synchronized fun blocked(p: Provider, estimate: Int): String? {
+        val now = clock()
+        val w = load(bucket(p))
+        if (w.until > now) return "The provider asked us to wait. Try later."
+        val since = cut(now, p)
+        val minute = w.entries.filter { it.at > now - 60_000 }
+        val day = w.entries.filter { it.at >= since }
+        if (day.size >= p.rpd) return "Daily request budget reached on this phone."
+        if (minute.size >= p.rpm) return "Minute request budget reached. Try again in a minute."
+        if (p.host == "api.groq.com" && p.model in setOf(Catalog.defaults.first().model,
+                "openai/gpt-oss-20b", "openai/gpt-oss-120b")) {
+            if (estimate > 8000) return "This request is too large. Try a shorter task or less screen content."
+            if (day.sumOf { it.tokens.toLong() } + estimate > 200000)
+                return "Daily token budget reached on this phone."
+            if (minute.sumOf { it.tokens.toLong() } + estimate > 8000)
+                return "Minute token budget reached. Try again in a minute."
+        }
+        return null
+    }
+
     @Synchronized fun reserve(p: Provider, estimate: Int): Reservation? {
+        require(estimate >= 0)
+        if (blocked(p, estimate) != null) return null
         val now = clock()
         val key = bucket(p)
         val w = load(key)
-        if (w.until > now) return null
         val since = cut(now, p)
         w.entries.removeAll { it.at < minOf(since, now - 60_000) }
-        val minute = w.entries.filter { it.at > now - 60_000 }
-        val day = w.entries.filter { it.at >= since }
-        if (minute.size >= p.rpm || day.size >= p.rpd) return null
-        // Token guard for the documented Groq default. Actual usage replaces the estimate when available.
-        if (p.id == "groq" && p.model == Catalog.defaults.first().model &&
-            (minute.sumOf { it.tokens } + estimate > 8000 || day.sumOf { it.tokens } + estimate > 200000)) return null
         val id = UUID.randomUUID().toString()
         w.entries.add(Entry(id, now, estimate))
         persist(key, w)
@@ -74,7 +90,7 @@ class Quota(private val storage: BudgetStorage, private val clock: () -> Long = 
 object Routing {
     fun candidates(list: List<Provider>, image: Boolean, privateScreen: Boolean): List<Provider> {
         val preferred = if (image) listOf("gemini", "groq", "router") else listOf("groq", "gemini", "router")
-        return list.filter { p -> p.valid() && (!image || p.vision) && !(privateScreen && p.id == "gemini") }
+        return list.filter { p -> p.valid() && (!image || p.vision) && !(privateScreen && p.host == "generativelanguage.googleapis.com") }
             .sortedBy { preferred.indexOf(it.id).let { n -> if (n < 0) 4 else n } }
     }
 }

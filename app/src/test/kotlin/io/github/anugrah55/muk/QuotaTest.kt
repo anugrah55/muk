@@ -41,6 +41,19 @@ class QuotaTest {
         time += 5001
         assertNotNull(quota.reserve(groq, 7000))
     }
+    @Test fun reasonsDistinguishTokenWindowDayAndCooldown() {
+        val r = quota.reserve(groq,7500)!!
+        assertTrue(quota.blocked(groq,1000)!!.contains("Minute token"))
+        assertTrue(quota.blocked(groq.copy(rpd=1),10)!!.contains("Daily request"))
+        quota.finish(r,20,2000)
+        assertTrue(quota.blocked(groq,1)!!.contains("provider asked"))
+        time += 2001
+        assertNull(quota.blocked(groq,1))
+        val duplicate = groq.copy(id="extra",custom=true,base="https://api.groq.com./v1")
+        assertFalse(duplicate.valid())
+        assertFalse(google.copy(custom=true,id="custom").valid())
+    }
+
     @Test fun reservationsAreAtomic() {
         val pool = Executors.newFixedThreadPool(4)
         try {

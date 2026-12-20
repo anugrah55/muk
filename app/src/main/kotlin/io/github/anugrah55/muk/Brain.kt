@@ -23,7 +23,13 @@ class Brain(private val providers: Providers, private val quota: Quota,
                 continue
             }
             val request = withContext(Dispatchers.Default) { client.request(p, key, prompt) }
-            val reserve = quota.reserve(p, prompt.estimate) ?: continue
+            val reserve = quota.reserve(p, prompt.estimate)
+            if (reserve == null) {
+                val block = quota.blocked(p, prompt.estimate) ?: "Local limit reached."
+                DebugHooks.event(p.id + " · " + block)
+                reason = p.name + " · " + block
+                continue
+            }
             val timing = ModelTiming(p.id, prompt.jpegBase64 != null).apply { sentAt = now() }
             attempts += timing
             var cooldown = 0L

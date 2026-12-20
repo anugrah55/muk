@@ -65,6 +65,7 @@ import java.util.UUID
         if (saved) {
             Detail("Requests today on this phone · " + context.muk.quota.today(p) +
                 if (p.id == "gemini") " (Pacific time)" else "")
+            context.muk.quota.blocked(p, 0)?.let { Detail(it) }
             OutlinedButton(enabled = !busy, onClick = {
                 busy = true
                 scope.launch {
@@ -104,7 +105,7 @@ import java.util.UUID
                 val edited = p.copy(name = name.trim(), base = base.trim(), model = model.trim(),
                     rpm = rpm.toIntOrNull() ?: 0, rpd = rpd.toIntOrNull() ?: 0, vision = vision)
                 if (!edited.valid()) {
-                    error = "Check the URL, model ID and limits. OpenRouter requires a free model."
+                    error = "Check the URL, model and limits. Edit listed providers in their own section. OpenRouter requires a free model."
                 } else {
                     busy = true
                     scope.launch {
