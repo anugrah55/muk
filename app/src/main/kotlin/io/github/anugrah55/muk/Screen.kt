@@ -60,8 +60,12 @@ data class Screen(
 /** Redact before text reaches any log or planner, including the debug dump. */
 object Redact {
     private val code = Regex("""(?i)\b(otp|passcode|verification code|one.time (?:code|password)|cvv|password|pin)\b""")
-    private val number = Regex("""(?<!\d)(?:\d[ -]?){13,19}(?!\d)""")
+    private val number = Regex("""(?<!\p{N})(?:\p{N}[\s._-]?){13,19}(?!\p{N})""")
+    private val hidden = Regex("""\p{Cf}""")
     private val key = Regex("""(?:gsk_|AIza|AQ\.|sk-(?:or-)?)[A-Za-z0-9_-]{12,}""")
-    fun privateText(s: String) = code.containsMatchIn(s) || number.containsMatchIn(s) || key.containsMatchIn(s)
+    fun privateText(s: String): Boolean {
+        val clean = s.replace(hidden, "")
+        return code.containsMatchIn(clean) || number.containsMatchIn(clean) || key.containsMatchIn(clean)
+    }
     fun safe(s: String) = if (privateText(s)) "[private]" else s.replace(Regex("""\s+"""), " ").trim()
 }

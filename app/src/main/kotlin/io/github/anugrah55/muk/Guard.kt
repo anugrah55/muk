@@ -11,6 +11,11 @@ object Guard {
     private val riskId = Regex("""(?i)send|publish|submit|checkout|purchase|payment|delete|erase|uninstall|install|upload|forward|share|placeorder|placecall|makecall|initiatecall|buy|transfer|btnpost|postbutton|btnpay|paybutton|pinnumber|signout|grantpermission|unsubscribe""")
     private val protectedPage = Regex("""(?i)password|passkey|credential|accessibility|account|device.?admin|permission|security|secure.?lock|biometric|fingerprint|face.?recognition|screen.?lock|developer.?options|unknown.?apps|app.?install|factory.?reset|auto.?blocker|manage.?default|usb.?debugging""")
     private val secret = Regex("""(?i)password|passcode|pin.?code|one.?time|verification.?code|security.?code|\botp\b|\bpin\b|\bcvv\b|credit.?card|debit.?card|card.?number|authenticat(or|ion).?code|2fa|recovery.?phrase""")
+    private val deceptiveDirection = Regex("""[\u202A-\u202E\u2066-\u2069]""")
+    private val hidden = Regex("""\p{Cf}""")
+    private val acceptance = Regex("""(?i)\b(ok|yes|continue|next|go ahead|proceed|done|finish|confirm|agree|accept)\b""")
+    private val fieldId = Regex("""(?i)passwd|password|passcode|passkey|onetime(code|password)|verificationcode|securitycode|authcode|cvv|card(number|no|expiry)|ccnumber|pincode|otp(field|input|text|code|digit)""")
+    private val numericCode = Regex("""(?<!\p{N})\p{N}(?:[\s._-]?\p{N}){3,7}(?!\p{N})""")
     private val read = Regex("""(?i)^(what('?s| is| are) (on|this)|summari[sz]e|describe|read (this|the|my)|explain (this|the|my)|what does|tell me (what|about))\b""")
     private val guide = Regex("""(?i)^(where|how (do|can|to|would|should)|guide|highlight|show me (where|how)|point (me|out)|help me find|which (button|control))\b""")
 
@@ -26,8 +31,14 @@ object Guard {
     fun personal(value: String) = personalContent.containsMatchIn(value)
     fun chat(pkg: String) = message.containsMatchIn(pkg)
     fun sensitiveApp(pkg: String) = sensitive.containsMatchIn(pkg)
-    fun secretText(value: String) = Redact.privateText(value) || secret.containsMatchIn(value)
-    private fun words(value: String) = value.replace(Regex("([a-z])([A-Z])"), "$1 $2")
+    fun secretText(value: String) = Redact.privateText(value) || secret.containsMatchIn(canonical(value))
+    private fun canonical(value: String) = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+        .replace(hidden, "")
+    fun secretField(value: String): Boolean {
+        val normal = words(value)
+        return secret.containsMatchIn(normal) || fieldId.containsMatchIn(normal.filter { it.isLetterOrDigit() })
+    }
+    private fun words(value: String) = canonical(value).replace(Regex("([a-z])([A-Z])"), "$1 $2")
         .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
     fun privatePackage(pkg: String) = chat(pkg) || sensitiveApp(pkg) ||
         Regex("""(?i)contacts|calendar|gallery|photos|documentsui|systemui|health|permissioncontroller""").containsMatchIn(pkg)
@@ -41,9 +52,13 @@ object Guard {
         if (a.tool in Tools.readOnly) return allow
         if (a.tool in setOf("type", "whatsapp", "maps", "youtube", "play_store")) {
             val content = listOf(a["text"], a["message"], a["query"]).joinToString(" ").trim()
-            if (secretText(content) || secretText(task) || content.matches(Regex("""[\d -]{4,8}""")))
+            if (secretText(content) || secretText(task) ||
+                a.tool in setOf("type", "whatsapp") && numericCode.containsMatchIn(canonical(content)))
                 return handoff("Enter passwords, verification codes and card details yourself.")
         }
+        if (a.tool in setOf("type","whatsapp","dial","maps","play_store","youtube","alarm","timer") &&
+            a.args.values.any { text -> text.any { it.isISOControl() } || deceptiveDirection.containsMatchIn(text) })
+            return handoff("Review the text yourself. It contains hidden controls.")
         if (a.tool == "alarm" || a.tool == "timer") {
             val literal = FastPath.parse(task)
             val expected = literal?.takeIf { it.tool == a.tool }
@@ -70,7 +85,10 @@ object Guard {
         val destination = if (shown.isEmpty()) a.label() else a.label() + " · " + shown
         if (e?.secret == true || secret.containsMatchIn(label) || s.hasSecret && a.tool in setOf("type", "submit", "tap_xy", "swipe"))
             return handoff("This may be a protected field. Continue manually.")
-        if (sensitiveApp(pkg) || sensitiveApp(s.app)) return confirm("$destination in $pkg")
+        if (a.tool == "type" && e?.editable != true)
+            return handoff("Use a single editable field.")
+        if (sensitiveApp(pkg) || sensitiveApp(s.app)) return confirm("$destination in $pkg" +
+            if (a.tool == "type") "\n“" + a["text"] + "”" else "")
         if (s.app == "com.android.settings" && a.tool in setOf("tap","long_press","set_value","type","submit")) {
             val title = s.elements.take(4).filter { it.role == "TextView" }.joinToString(" ") { it.label }
             if (protectedPage.containsMatchIn(s.activity + " " + title)) return confirm(
@@ -86,20 +104,27 @@ object Guard {
             return confirm((if (chat(pkg)) "Send" else "Submit") + " in $pkg\n“$field”")
         }
         if (a.tool == "type") {
-            if (a["text"].any { it.isISOControl() } || e?.editable != true)
-                return handoff("Use a single editable field without control characters.")
             if (chat(pkg) || risk.containsMatchIn(label) || !task.contains(a["text"], true))
                 return confirm("Enter in $pkg\n“" + a["text"] + "”")
         }
         if (a.tool == "scroll" && a["dir"] in listOf("left", "right")) return confirm(a.label() + " " + a["dir"] + " in $pkg")
         if (a.tool in setOf("tap", "long_press", "set_value")) {
-            val resource = e?.viewId.orEmpty().substringAfterLast('/').filter { it.isLetterOrDigit() }
+            val resource = canonical(e?.viewId.orEmpty().substringAfterLast('/')).filter { it.isLetterOrDigit() }
+            // A generic positive button may be the final step of a delete or purchase dialog.
+            if (acceptance.containsMatchIn(words(shown)) || resource.equals("button1",true)) {
+                val prompt = s.elements.firstOrNull {
+                    !it.secret && it.id != e?.id && it.window == e?.window &&
+                        risk.containsMatchIn(words(it.label))
+                }
+                if (prompt != null) return confirm("$destination in $pkg\n" + prompt.label)
+            }
             val verb = risk.find(label)?.value ?: riskId.find(resource)?.value
             if (chat(pkg) || verb != null || a.tool == "long_press" || e?.label.isNullOrBlank() && a.tool == "tap" ||
                 pkg.contains("systemui") || pkg.contains("vending") && !label.contains("search", true)) {
-                val draft = s.elements.firstOrNull { it.editable && !it.secret && it.label.isNotBlank() }?.label
+                val draft = s.elements.firstOrNull { it.editable && !it.secret && it.label.isNotBlank() &&
+                    it.window == e?.window }?.label
                 return confirm("$destination in $pkg" + (verb?.let { "\nAction · $it" } ?: "") +
-                    (if (draft != null && chat(pkg)) "\nDraft · $draft" else ""))
+                    (if (draft != null && (chat(pkg) || verb != null)) "\nDraft · $draft" else ""))
             }
         }
         return allow

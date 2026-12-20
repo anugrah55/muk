@@ -2,6 +2,7 @@ package io.github.anugrah55.muk
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
+import android.text.InputType
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,17 @@ class Observer(private val service: AccessibilityService) {
     // Binder traversal never blocks volume-down or the overlay on the main thread.
     suspend fun read(): Snapshot = withContext(Dispatchers.IO) {
         mutex.withLock { inspect() }
+    }
+
+    private fun password(input: Int): Boolean {
+        val variation = input and InputType.TYPE_MASK_VARIATION
+        return when (input and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            else -> false
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -62,10 +74,11 @@ class Observer(private val service: AccessibilityService) {
             val area = Rect().also(n::getBoundsInScreen)
             val visible = n.isVisibleToUser && area.intersect(bounds) && !area.isEmpty
             val viewId = n.viewIdResourceName.orEmpty()
-            val title = if (n.isPassword) "" else listOf(n.text, n.contentDescription, n.hintText, n.stateDescription)
+            val masked = n.isPassword || password(n.inputType)
+            val title = if (masked) "" else listOf(n.text, n.contentDescription, n.hintText, n.stateDescription)
                 .mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }.distinct().joinToString(" · ")
-            val secret = n.isPassword || Redact.privateText(title) ||
-                n.isEditable && Redact.privateText(viewId.replace('_', ' ') + " " + parent)
+            val secret = masked || Redact.privateText(title) ||
+                n.isEditable && Guard.secretField(viewId + " " + title + " " + parent)
             val label = if (secret) "[private]" else Redact.safe(title).take(260)
             val range = n.rangeInfo?.let { Range(it.min, it.max, it.current) }
             val interactive = n.isClickable || n.isLongClickable || n.isEditable ||
