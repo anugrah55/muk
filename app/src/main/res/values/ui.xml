@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Muk</string>
+    <string name="service_description">Muk reads visible app controls, can take screenshots and can tap, swipe and type for tasks you start. Selected cloud providers may receive screen contents. Press volume down during a run to stop.</string>
+    <string name="service_summary">Help with tasks you start on this phone</string>
+    <color name="ink">#201B32</color>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#F8F7FC</item>
+        <item name="android:windowSplashScreenBackground">@color/ink</item>
+        <item name="android:colorAccent">#6443D9</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
