@@ -137,6 +137,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                             FilledTonalButton({ page = 5 }) { Text("Providers & keys") }
                             TextButton({ page = 0 }) { Text("Review setup") }
                         }
+                        DebugHooks.Panel()
                     }
                 }
                 Spacer(Modifier.height(16.dp))

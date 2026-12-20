@@ -5,6 +5,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 object DebugHooks {
+    @androidx.compose.runtime.Composable fun Panel() = DebugPanel.Controls()
+    fun stop() = DebugPanel.cancel()
+
     @OptIn(FlowPreview::class)
     fun connect(service: MukService) {
         Log.i("MukProbe", "service connected")

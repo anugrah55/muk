@@ -12,8 +12,12 @@ class MukService : AccessibilityService() {
         val connected = MutableStateFlow<MukService?>(null)
     }
 
+    val locked get() = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val observer = Observer(this)
+    val visuals by lazy { Visuals(this) }
+    val consent by lazy { Consent(this) }
+    val hands by lazy { Hands(this) }
     val changes = MutableStateFlow(0L)
 
     override fun onServiceConnected() {
@@ -34,12 +38,14 @@ class MukService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         if (connected.value === this) connected.value = null
+        visuals.clear()
         scope.cancel()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         if (connected.value === this) connected.value = null
+        visuals.clear()
         scope.cancel()
         super.onDestroy()
     }

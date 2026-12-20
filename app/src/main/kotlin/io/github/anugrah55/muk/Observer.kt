@@ -34,6 +34,9 @@ class Observer(private val service: AccessibilityService) {
     private suspend fun inspect(): Snapshot {
         val bounds = service.getSystemService(android.view.WindowManager::class.java)
             .currentWindowMetrics.bounds
+        if (service.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) {
+            return Snapshot(Screen("", "", emptyList(), bounds.width(), bounds.height(), true), emptyMap())
+        }
         val out = mutableListOf<Element>()
         val refs = mutableMapOf<Int, AccessibilityNodeInfo>()
         val foreground = service.rootInActiveWindow
