@@ -1,0 +1,146 @@
+package io.github.anugrah55.muk
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.speech.SpeechRecognizer
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { MukTheme { MukHome() } }
+    }
+}
+
+fun Context.openSettings(action: String, uri: String? = null) {
+    runCatching { startActivity(Intent(action, uri?.let(Uri::parse))) }
+        .onFailure { Toast.makeText(this, "No app can open that page on this phone.", Toast.LENGTH_LONG).show() }
+}
+fun Context.granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+@Composable fun MukHome() {
+    val context = LocalContext.current
+    val app = context.muk
+    val service by MukService.connected.collectAsStateWithLifecycle()
+    var page by rememberSaveable { mutableStateOf(if (app.prefs.getBoolean("ready", false)) 4 else 0) }
+    var refresh by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        refresh++
+        onPauseOrDispose { }
+    }
+    val microphone = remember(refresh) { context.granted(Manifest.permission.RECORD_AUDIO) }
+    val notification = remember(refresh) {
+        Build.VERSION.SDK_INT < 33 || context.granted(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    val offline = remember(refresh) { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }
+    val unbounded = remember(refresh) {
+        context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val ready = app.providers.active().isNotEmpty()
+    BackHandler(page in 1..3 || page > 4) { page = if (page > 4) 4 else page - 1 }
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground) {
+        key(page) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()
+                .verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Brand {
+                    if (page < 4) Text("Step " + (page + 1) + " of 4", color = MaterialTheme.colorScheme.primary)
+                    else if (page != 4) TextButton({ page = 4 }) { Text("Back") }
+                }
+                when (page) {
+                    0 -> {
+                        Hero("Welcome", "Your phone, by voice.", "Speak or type a task. Muk can find settings, open apps and explain what’s on screen.") {
+                            Text("“Set an alarm for 6:30 tomorrow”", color = Lime)
+                        }
+                        Panel {
+                            Title("You stay in control")
+                            Detail("Muk can read your screen and control apps using Accessibility. Confirm sensitive actions yourself. Stop via the pill, notification or volume down.")
+                            Title("What leaves this phone")
+                            Detail("Enabled providers receive your task, instructions, recent steps and screen text. Screenshots can include chats. They’re sent when needed or requested and never saved to disk.")
+                            Detail("Free plans may use requests for training or human review. Avoid personal or confidential screens. There is no Muk server.")
+                            if (BuildConfig.DEBUG) Detail("Developer build. Visible screen text is logged to local logcat while the service is on, even between tasks.")
+                        }
+                        WideButton("Review access") { page = 1 }
+                    }
+                    1 -> {
+                        Hero("Screen access", if (service == null) "Connect Muk" else "Muk is connected",
+                            "In Accessibility, open Installed apps or Downloaded apps, choose Muk and turn it on. Only grant access if you trust this build.")
+                        Panel {
+                            Title("Restricted setting?")
+                            Detail("On Android 13 and newer, sideloaded apps can be blocked. In App info, open the ⋮ menu and choose Allow restricted settings. Return here to enable Muk.")
+                            OutlinedButton({ context.openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:" + context.packageName) }) { Text("App info") }
+                            FilledTonalButton({ context.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }) { Text("Accessibility settings") }
+                        }
+                        WideButton("Continue", service != null) { page = 2 }
+                    }
+                    2 -> {
+                        Hero("Voice & safety", "Stay in reach", "Allow the microphone for voice tasks and notifications for a Stop button outside the app. Typing works without the microphone.")
+                        Panel {
+                            Title(if (offline) "On-device speech available" else "Use typing for privacy")
+                            Detail(if (offline) "Speech recognition can run on this phone."
+                                else "No on-device recognizer detected. The system recognizer may send audio to Google or Samsung. It stays off unless you opt in.")
+                            if (!microphone) FilledTonalButton({ permission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
+                            else Detail("Microphone allowed")
+                            if (Build.VERSION.SDK_INT >= 33 && !notification) FilledTonalButton({ permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
+                            else Detail("Notification permission available")
+                            if (!notification) Detail("Without notification access, use the pill or volume down to stop.")
+                        }
+                        Panel {
+                            Title("Battery optimisation")
+                            Detail(if (unbounded) "Muk is unrestricted." else "Optional. Choose All apps, find Muk and select Don’t optimise to keep the pill available.")
+                            if (!unbounded) OutlinedButton({ context.openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }) { Text("Battery settings") }
+                        }
+                        WideButton("Choose free providers") { page = 3 }
+                    }
+                    3, 5 -> {
+                        Hero("Your keys", "Choose your providers", "Start with Groq. Add Gemini for eligible, non-private image tasks. Use keys from free accounts with billing disabled. Muk cannot see your billing plan.")
+                        ProviderList { refresh++ }
+                        if (page == 3) WideButton("Finish setup", ready && service != null) {
+                            app.prefs.edit().putBoolean("ready", true).apply()
+                            page = 4
+                        }
+                    }
+                    4 -> {
+                        Hero("Assistant", if (service == null) "Reconnect Muk" else "Ready when you are",
+                            if (service == null) "Enable Muk in Accessibility to start." else "Volume down stops a running task.")
+                        if (service == null) WideButton("Open Accessibility") { context.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+                        Panel {
+                            Title("Settings")
+                            FilledTonalButton({ page = 5 }) { Text("Providers & keys") }
+                            TextButton({ page = 0 }) { Text("Review setup") }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}
