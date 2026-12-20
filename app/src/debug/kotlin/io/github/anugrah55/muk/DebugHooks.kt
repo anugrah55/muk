@@ -18,19 +18,20 @@ object DebugHooks {
     }
     fun error(e: Exception) { Log.e("MukEval", e.javaClass.simpleName + " at " + e.stackTrace.firstOrNull()) }
     fun report(report: RunReport) {
+        val tag = if (report.options.ticket.isNotEmpty()) " ticket=" + report.options.ticket else ""
         report.steps.forEachIndexed { i, t ->
-            Log.i("MukTiming", "step=$i tool=" + t.tool + " ok=" + t.ok + " actionMs=" + t.actionMs + " settleMs=" + t.settleMs)
+            Log.i("MukTiming", "step=$i tool=" + t.tool + " ok=" + t.ok + " actionMs=" + t.actionMs + " settleMs=" + t.settleMs + tag)
         }
         for (r in report.requests) {
             Log.i("MukTiming", "provider=" + r.provider + " sentMs=" + (r.sentAt - report.options.started) +
-                " image=" + r.image + " ttftMs=" + r.firstMs + " modelMs=" + r.totalMs + " actions=" + r.actions + " status=" + r.status)
+                " image=" + r.image + " ttftMs=" + r.firstMs + " modelMs=" + r.totalMs + " actions=" + r.actions + " status=" + r.status + tag)
         }
         Log.i("MukEval", "RESULT status=" + report.status + " steps=" + report.steps.size +
             " requests=" + report.requests.size + " firstMs=" + report.firstMs +
             " totalMs=" + report.total + " gates=" + report.gates + " replay=" + report.replay +
             " miss=" + report.memoryMiss + " images=" + report.images + " noImage=" + report.imageUnavailable +
             " shortcut=" + report.shortcut + " confirmMs=" + report.confirmationMs +
-            " eval=" + report.options.eval + " mode=" + report.options.mode)
+            " eval=" + report.options.eval + " mode=" + report.options.mode + tag)
     }
     fun stopped(source: String, ms: Long) { Log.i("MukEval", "STOP source=$source haltMs=$ms") }
 

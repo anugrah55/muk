@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         enableEdgeToEdge()
         setContent { MukTheme { MukHome() } }
     }
@@ -73,7 +74,19 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     val ready = app.providers.active().isNotEmpty()
-    BackHandler(page in 1..3 || page > 4) { page = if (page > 4) 4 else page - 1 }
+    var parent by rememberSaveable { mutableIntStateOf(4) }
+    fun open(destination: Int) {
+        parent = page
+        page = destination
+    }
+    fun back() {
+        page = when (page) {
+            in 1..3 -> page - 1
+            5,7,8,9 -> parent
+            else -> 4
+        }
+    }
+    BackHandler(page in 1..3 || page > 4 || page == 0 && app.prefs.getBoolean("ready",false)) { back() }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground) {
@@ -83,7 +96,10 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Brand {
                     if (page < 4) StepCount(page + 1)
-                    else if (page != 4) TextButton({ page = 4 }) { Text("Back") }
+                    else if (page == 4) {
+                        TextButton({ open(8) }) { Text("History") }
+                        TextButton({ page = 6 }) { Text("Settings") }
+                    } else TextButton({ back() }) { Text("Back") }
                 }
                 when (page) {
                     0 -> {
@@ -142,7 +158,22 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                         TaskComposer(service)
                         if (service == null) WideButton("Open Accessibility") { context.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
                         Panel {
-                            Title("Settings")
+                            Destination("Saved tasks") { open(7) }
+                            Destination("Providers & keys") { open(5) }
+                            Destination("Custom instructions") { open(9) }
+                        }
+                        DebugHooks.Panel()
+                    }
+                    6 -> {
+                        Hero("Preferences", "Settings", "")
+                        Panel {
+                            Destination("Providers & keys") { open(5) }
+                            Destination("Custom instructions") { open(9) }
+                            Destination("Saved tasks") { open(7) }
+                            Destination("Run history") { open(8) }
+                        }
+                        Panel {
+                            Title("Behaviour")
                             Preference("pill", "Floating pill", "Drag the .muk logo to move it.", true)
                             Preference("images", "Always send screenshot", "Include a marked image on model calls when available. It can expose private details. Shortcuts stay local.")
                             Preference("steps", "Step by step", "Review each proposed action before it runs.")
@@ -150,11 +181,19 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                             if (!offline) Preference("systemSpeech", "Use system speech", "Google or Samsung may receive audio. Turn this off to type only.")
                             if (!microphone) OutlinedButton({ permission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
                             if (Build.VERSION.SDK_INT >= 33 && !notification) OutlinedButton({ permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
-                            FilledTonalButton({ page = 5 }) { Text("Providers & keys") }
-                            TextButton({ page = 0 }) { Text("Review setup") }
                         }
-                        DebugHooks.Panel()
+                        StartOptions()
+                        Panel {
+                            Title("Access & privacy")
+                            Detail("Review what providers receive and how to control screen access.")
+                            Destination("Review setup") { page = 0 }
+                            Destination("App info") { context.openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:" + context.packageName) }
+                            Destination("Battery settings") { context.openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) }
+                        }
                     }
+                    7 -> SavedTasks()
+                    8 -> History()
+                    9 -> Instructions()
                 }
                 Spacer(Modifier.height(16.dp))
             }

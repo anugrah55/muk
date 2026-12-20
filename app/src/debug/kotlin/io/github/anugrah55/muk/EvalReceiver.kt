@@ -14,7 +14,7 @@ class EvalReceiver : BroadcastReceiver() {
             Log.w("MukEval", "Unavailable or locked")
             return
         }
-        if (intent.getBooleanExtra("stop", false)) { service.stop("adb"); return }
+        if (intent.getBooleanExtra("stop", false)) { service.stopEvaluation(intent.getStringExtra("ticket")); return }
         val text = intent.getStringExtra("task") ?: intent.getStringExtra("encoded")?.let {
             runCatching { String(Base64.decode(it, Base64.URL_SAFE)) }.getOrNull()
         } ?: return
@@ -26,6 +26,9 @@ class EvalReceiver : BroadcastReceiver() {
         Log.i("MukEval", "START eval=true vision=$vision")
         service.begin(RunOptions(text, eval = true, vision = vision,
             previewAlarm = intent.getBooleanExtra("previewAlarm", false),
-            cloud = intent.getBooleanExtra("cloud", false)))
+            cloud = intent.getBooleanExtra("cloud", false),
+            fresh = intent.getBooleanExtra("fresh", false),
+            memory = !intent.getBooleanExtra("noMemory", false),
+            ticket = intent.getStringExtra("ticket")?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,24}")) }.orEmpty()))
     }
 }

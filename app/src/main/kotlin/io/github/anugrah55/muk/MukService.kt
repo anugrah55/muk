@@ -192,6 +192,11 @@ class MukService : AccessibilityService() {
         job?.start()
     }
 
+    fun stopEvaluation(ticket: String?) {
+        val options = current?.options ?: return
+        if (options.eval && (ticket == null || ticket == options.ticket)) stop("adb")
+    }
+
     fun stop(source: String) {
         val started = now()
         val wasActive = running || consent.waiting

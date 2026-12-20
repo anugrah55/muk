@@ -57,8 +57,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".AssistActivity" android:exported="true"
+            android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".TileActivity" android:exported="false"
+            android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay" />
+        <service android:name=".MukTile" android:exported="true"
+            android:icon="@drawable/ic_voice" android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <activity android:name=".ContactPermissionActivity" android:exported="false"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" />
+            android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" />
         <receiver android:name=".StopReceiver" android:exported="false" />
         <service android:name=".MukService"
             android:label="@string/app_name" android:exported="true"

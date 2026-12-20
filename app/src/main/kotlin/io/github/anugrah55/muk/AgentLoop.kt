@@ -7,7 +7,8 @@ data class RunOptions(
     val task: String, val eval: Boolean = false, val vision: String = "auto",
     val started: Long = now(), val mode: Mode = Guard.mode(task),
     val stepByStep: Boolean = false, val preferences: String = "", val spoken: Boolean = false,
-    val previewAlarm: Boolean = false, val cloud: Boolean = false, val memory: Boolean = true
+    val previewAlarm: Boolean = false, val cloud: Boolean = false, val memory: Boolean = true,
+    val ticket: String = "", val fresh: Boolean = false
 )
 data class StepTiming(val tool: String, val actionMs: Long, val settleMs: Long, val ok: Boolean)
 class RunReport(val options: RunOptions) {
@@ -110,7 +111,7 @@ class AgentLoop(private val service: MukService) {
                 if (rounds == 1 && useMemory) {
                     val key = TaskPattern.create(o.copy(preferences = preferences), s, local)
                     pattern = key
-                    val saved = try { library.find(key, o.eval) }
+                    val saved = try { if (o.eval && o.fresh) null else library.find(key, o.eval) }
                         catch (e: CancellationException) { throw e }
                         catch (e: Exception) { DebugHooks.error(e); null }
                     if (saved != null) {
