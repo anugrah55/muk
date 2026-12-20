@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object Planner {
-    private val available = Tools.formats.filterKeys { it !in Tools.shortcuts && it != "screenshot" }
+    private val available = Tools.formats.filterKeys { it != "screenshot" }
     private val signatures = available.entries.joinToString(" ") { (k,v) -> k + "(" + v.replace(' ', ',') + ")" }
 
     private val system = """
@@ -18,7 +18,10 @@ object Planner {
         id is a visible control number. For scroll use an id or "screen" and dir up/down/left/right. set_value uses percent 0–100.
         x,y use a 0–1000 screen grid. Use coordinates ONLY with a visible screenshot and no useful control.
         Plan multiple actions only when the targets are already known. Stop planning at a navigation or sensitive step.
-        If the requested app is not open use open_app. Inspect the new screen before selecting an element.
+        Prefer direct tools before navigation. settings(page,app?) pages: ${Tools.pages.joinToString(",")}. Include app for app_info and app_notifications.
+        alarm uses a 24-hour clock and optional boolean tomorrow. whatsapp uses contact and message literally from the user.
+        youtube, play_store and maps take the exact query. Otherwise open_app(name). After navigation inspect the new screen.
+        A successful timer, alarm, dial or WhatsApp call must never be repeated.
         com.android.settings is Settings. Themes and brightness are under Display. A selected Dark option means dark mode is already on.
         Do not tap disabled controls. If already correct, report that. Do not repeat failed steps. Never assume success.
         GUIDE and READ modes are strictly read-only. Only highlight, ask_user and done are permitted in them.

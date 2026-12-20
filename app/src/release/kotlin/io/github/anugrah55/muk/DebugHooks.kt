@@ -3,6 +3,7 @@ package io.github.anugrah55.muk
 internal object DebugHooks {
     @androidx.compose.runtime.Composable fun Panel() = Unit
     fun stop() = Unit
+    fun event(message: String) = Unit
     fun voice(message: String) = Unit
     suspend fun hold(service: MukService, report: RunReport) = false
     fun error(e: Exception) = Unit

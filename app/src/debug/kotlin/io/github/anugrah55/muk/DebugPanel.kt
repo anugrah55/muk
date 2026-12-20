@@ -68,7 +68,7 @@ object DebugPanel {
 
     fun cancel() { current?.cancel() }
     fun run(service: MukService, a: Act, before: Long? = null) {
-        if (current?.isActive == true || service.consent.waiting) return
+        if (service.running || current?.isActive == true || service.consent.waiting) return
         current = service.scope.launch {
             try {
                 if (before != null) {

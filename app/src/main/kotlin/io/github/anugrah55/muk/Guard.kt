@@ -40,6 +40,18 @@ object Guard {
             if (secretText(content) || secretText(task) || content.matches(Regex("""[\d -]{4,8}""")))
                 return handoff("Enter passwords, verification codes and card details yourself.")
         }
+        if (a.tool == "alarm" || a.tool == "timer") {
+            val literal = FastPath.parse(task)
+            val expected = literal?.takeIf { it.tool == a.tool }
+            if (expected != null && expected.args.any { (key, value) -> a[key].ifBlank {
+                    if (key == "tomorrow") "false" else ""
+                } != value }) return handoff("Please check the requested time and date in Clock yourself.")
+            if (expected == null || a["label"].isNotBlank()) {
+                val detail = if (a.tool == "alarm") a.label() + if (a["tomorrow"].toBoolean()) " tomorrow" else " next"
+                    else "Start timer for " + a["seconds"] + " seconds"
+                return confirm(detail + a["label"].takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
+            }
+        }
         if (a.tool == "whatsapp") return confirm("WhatsApp message to " + a["contact"] + "\n“" + a["message"] + "”")
         if (a.tool == "dial") return confirm("Open the dialer for " + a["number"] + ". You place the call.")
         if (a.tool in listOf("youtube", "play_store", "maps") && !task.contains(a["query"], true))

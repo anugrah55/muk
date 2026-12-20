@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.*
 object DebugHooks {
     @androidx.compose.runtime.Composable fun Panel() = DebugPanel.Controls()
     fun stop() = DebugPanel.cancel()
+    fun event(message: String) { Log.i("MukStep", message) }
     fun voice(message: String) { Log.i("MukVoice", message) }
     suspend fun hold(service: MukService, report: RunReport): Boolean {
         if (!report.options.eval || report.options.task != "__stop_probe__") return false
@@ -27,6 +28,7 @@ object DebugHooks {
         Log.i("MukEval", "RESULT status=" + report.status + " steps=" + report.steps.size +
             " requests=" + report.requests.size + " firstMs=" + report.firstMs +
             " totalMs=" + report.total + " gates=" + report.gates + " replay=" + report.replay +
+            " shortcut=" + report.shortcut + " confirmMs=" + report.confirmationMs +
             " eval=" + report.options.eval + " mode=" + report.options.mode)
     }
     fun stopped(source: String, ms: Long) { Log.i("MukEval", "STOP source=$source haltMs=$ms") }

@@ -13,7 +13,7 @@ import kotlin.math.abs
 
 data class Outcome(
     val ok: Boolean, val note: String, val actionMs: Long = 0, val settleMs: Long = 0,
-    val gated: Boolean = false, val handoff: Boolean = false
+    val gated: Boolean = false, val handoff: Boolean = false, val issuedAt: Long? = null
 )
 
 class Hands(private val service: MukService) {
@@ -25,7 +25,7 @@ class Hands(private val service: MukService) {
     // Exactly one policy check per fresh target. A decision never authorizes a second action.
     suspend fun run(
         action: Act, snapshot: Snapshot, mode: Mode, task: String,
-        approve: suspend (Check) -> Boolean = { false }
+        previewAlarm: Boolean = false, approve: suspend (Check) -> Boolean = { false }
     ): Outcome {
         Tools.checked(action)
         if (service.locked) return Outcome(false, "Unlock the phone yourself first.", handoff = true)
@@ -34,9 +34,16 @@ class Hands(private val service: MukService) {
         val check = Guard.evaluate(action, first, mode, task)
         if (check.verdict == Verdict.HANDOFF) return Outcome(false, check.reason, handoff = true)
         val gated = check.verdict == Verdict.CONFIRM
-        if (gated && !approve(check)) return Outcome(false, check.reason, gated = true)
+        val recipient = if (action.tool == "whatsapp") {
+            service.shortcuts.contacts.resolve(action["contact"]) ?: return Outcome(false,
+                "I need one exact contact with a unique phone number. Check Contacts permission and the name.", handoff = true)
+        } else null
+        val review = if (recipient != null) check.copy(reason = "Send on WhatsApp to " +
+            recipient.name + " (" + recipient.number + ")\n“" + action["message"] + "”") else check
+        if (gated && !approve(review)) return Outcome(false, "Cancelled", gated = true)
         coroutineContext.ensureActive()
-        val fresh = if (gated || action.usesElement || action.tool in listOf("tap_xy", "swipe", "scroll")) observer.read() else snapshot
+        val inspect = gated && action.tool !in Tools.shortcuts
+        val fresh = if (inspect || action.usesElement || action.tool in listOf("tap_xy", "swipe", "scroll")) observer.read() else snapshot
         val s = fresh.screen
         if (s.app != first.app || (gated && s.fingerprint != first.fingerprint) ||
             action.usesElement && (s.element(action.id)?.identity != first.element(action.id)?.identity ||
@@ -66,6 +73,7 @@ class Hands(private val service: MukService) {
             "set_value" -> adjust(node!!, element!!, action.num("value"), gated)
             "scroll" -> scroll(s, node, action["dir"])
             "open_app" -> apps.open(action["name"])
+            in Tools.shortcuts -> service.shortcuts.execute(action, recipient, previewAlarm)
             "back" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             "home" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             "recents" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
@@ -78,14 +86,24 @@ class Hands(private val service: MukService) {
         }
         val duration = now() - start
         coroutineContext.ensureActive()
-        val quiet = if (accepted) settle.after(action, before) else 0
-        val ok = accepted && when (action.tool) {
-            "type" -> node!!.refresh() && node.text?.toString() == action["text"]
+        if (accepted) settle.after(action, before)
+        val reached = !accepted || action.tool !in Tools.navigation || service.shortcuts.reached(action)
+        val quiet = now() - (start + duration)
+        val ok = accepted && reached && when (action.tool) {
+            "type" -> node!!.refresh() && (node.text?.toString() == action["text"] ||
+                element?.viewId?.endsWith("/numberpicker_input") == true &&
+                    node.text?.toString()?.substringBefore(", ") == action["text"])
             "set_value" -> matches(node!!, action.num("value"))
             else -> true
         }
-        return Outcome(ok, if (ok) "ok" else if (accepted) "Could not verify the new value" else "No change or unsupported action",
-            duration, quiet, gated)
+        val failure = when (action.tool) {
+            "whatsapp" -> "I couldn't verify the conversation, draft and Send button. Check WhatsApp manually."
+            "alarm" -> "Check Clock manually. The exact alarm could not be verified. No automatic retry."
+            "timer" -> "Check the timer in Clock. No automatic retry."
+            else -> if (accepted) "Could not verify the new value" else "No change or unsupported action"
+        }
+        return Outcome(ok, if (ok) "ok" else failure, duration, quiet, gated,
+            !ok && action.tool in setOf("alarm", "timer", "whatsapp"), start)
     }
 
     private suspend fun click(n: Node, element: Element, screen: Screen, gated: Boolean): Boolean {

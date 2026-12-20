@@ -24,6 +24,7 @@ class MukService : AccessibilityService() {
     private var warmConnection: okhttp3.Call? = null
     private var warmSnapshot: Pair<Long, Snapshot>? = null
     val hands by lazy { Hands(this) }
+    val shortcuts by lazy { Shortcuts(this) }
     val pill by lazy { Pill(this) }
     val changes = MutableStateFlow(0L)
     private val notification by lazy { RunNotification(this) }

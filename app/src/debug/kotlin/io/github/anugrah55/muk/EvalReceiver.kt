@@ -24,6 +24,8 @@ class EvalReceiver : BroadcastReceiver() {
         }
         val vision = intent.getStringExtra("vision")?.takeIf { it in listOf("text", "image", "auto") } ?: "auto"
         Log.i("MukEval", "START eval=true vision=$vision")
-        service.begin(RunOptions(text, eval = true, vision = vision))
+        service.begin(RunOptions(text, eval = true, vision = vision,
+            previewAlarm = intent.getBooleanExtra("previewAlarm", false),
+            cloud = intent.getBooleanExtra("cloud", false)))
     }
 }
