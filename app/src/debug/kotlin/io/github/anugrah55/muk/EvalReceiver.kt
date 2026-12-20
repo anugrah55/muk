@@ -19,7 +19,7 @@ class EvalReceiver : BroadcastReceiver() {
             runCatching { String(Base64.decode(it, Base64.URL_SAFE)) }.getOrNull()
         } ?: return
         if (intent.getBooleanExtra("speechFixture", false)) {
-            SpeechProbe.run(service, text)
+            SpeechProbe.run(service, text, intent.getBooleanExtra("decisionOnly", false))
             return
         }
         val vision = intent.getStringExtra("vision")?.takeIf { it in listOf("text", "image", "auto") } ?: "auto"

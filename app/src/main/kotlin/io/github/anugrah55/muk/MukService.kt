@@ -121,7 +121,7 @@ class MukService : AccessibilityService() {
                     else pill.status("Waiting for you", "Tap Confirm or Cancel")
                 },
                 onError = { pill.status("Waiting for you", "Tap Confirm or Cancel") },
-                localOnly = true
+                localOnly = true, decisionOnly = true
             )
         }
         if (voice.onDevice && granted(android.Manifest.permission.RECORD_AUDIO)) consent.voice = {

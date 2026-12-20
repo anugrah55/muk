@@ -11,6 +11,7 @@ def run(*args, **kwargs):
 
 parser = argparse.ArgumentParser()
 parser.add_argument("task")
+parser.add_argument("--decision", action="store_true", help="Test only the local decision parser. Cannot confirm actions.")
 args = parser.parse_args()
 package = "io.github.anugrah55.muk"
 with tempfile.TemporaryDirectory() as tmp:
@@ -21,4 +22,5 @@ with tempfile.TemporaryDirectory() as tmp:
               "-f", "s16le", "pipe:1", stdout=subprocess.PIPE).stdout
 run("adb", "shell", "-T", "run-as", package, "sh", "-c", "'cat > files/test-phrase.pcm'", input=pcm)
 run("adb", "shell", "am", "broadcast", "--user", "0", "-n", package + "/.EvalReceiver",
-    "--es", "encoded", base64.urlsafe_b64encode(args.task.encode()).decode(), "--ez", "speechFixture", "true")
+    "--es", "encoded", base64.urlsafe_b64encode(args.task.encode()).decode(), "--ez", "speechFixture", "true",
+    "--ez", "decisionOnly", str(args.decision).lower())

@@ -28,7 +28,8 @@ class Voice(private val service: MukService) {
         localOnly: Boolean = false,
         audio: android.os.ParcelFileDescriptor? = null,
         ready: () -> Unit = {},
-        endpoint: () -> Unit = {}
+        endpoint: () -> Unit = {},
+        decisionOnly: Boolean = false
     ) {
         cancel()
         if (!service.granted(Manifest.permission.RECORD_AUDIO)) {
@@ -56,11 +57,12 @@ class Voice(private val service: MukService) {
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !localOnly || audio != null)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !decisionOnly && (!localOnly || audio != null))
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 if (audio != null && android.os.Build.VERSION.SDK_INT >= 33) {
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, audio)
+                    if (decisionOnly) putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16000)
@@ -90,15 +92,34 @@ class Voice(private val service: MukService) {
                         else -> "Speech unavailable right now ($error). Try typing."
                     })
                 }
+                private val segments = mutableListOf<String>()
+                override fun onSegmentResults(segmentResults: Bundle) {
+                    if (mine != token || !decisionOnly) return
+                    val segment = segmentResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    segments += segment
+                }
+                override fun onEndOfSegmentedSession() {
+                    if (mine != token || !decisionOnly) return
+                    val text = segments.singleOrNull()
+                    DebugHooks.voice("finished segments=" + segments.size)
+                    if (text.isNullOrBlank()) return fail("Say yes or no once, or tap the button.")
+                    val end = endedAt.takeIf { it > 0 } ?: now()
+                    cancel()
+                    onFinal(text, end)
+                }
                 override fun onResults(results: Bundle?) {
                     if (token != mine) return
                     val alternatives = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     // Some on-device recognizers finish with an empty Bundle after multiple identical
                     // partials. Wait for both end-of-speech and the final callback. Never infer consent.
                     val stableTask = partial.takeIf {
-                        endedAt > 0 && repeats >= 2 && (!localOnly || audio != null)
+                        !decisionOnly && endedAt > 0 && repeats >= 2 && (!localOnly || audio != null)
                     }
-                    val result = alternatives?.firstOrNull { it.isNotBlank() }?.trim() ?: stableTask
+                    // Only the top final hypothesis may authorize a decision.
+                    val result = alternatives?.firstOrNull()?.trim()?.takeIf(String::isNotBlank) ?: stableTask
+                    DebugHooks.voice("final alternatives=" + alternatives.orEmpty().size + " partialFallback=" +
+                        (result != null && alternatives?.firstOrNull().isNullOrBlank()))
                     if (result.isNullOrEmpty()) return fail("I didn’t hear a task.")
                     val end = endedAt.takeIf { it > 0 } ?: now()
                     DebugHooks.voice("final local=$local endCallback=" + (endedAt > 0) + " finalDelayMs=" + (now()-end))
@@ -139,18 +160,23 @@ class Voice(private val service: MukService) {
             service.scope.launch {
                 val engine = tts ?: return@launch
                 if (code != TextToSpeech.SUCCESS) { DebugHooks.voice("tts init failed"); return@launch }
-                val locale = Locale.getDefault()
-                val voice = engine.voices.orEmpty().filter {
-                    !it.isNetworkConnectionRequired &&
-                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() &&
-                        it.locale.language == locale.language
-                }.maxByOrNull { (if (it.locale.country == locale.country) 1000 else 0) + it.quality }
-                ttsReady = voice != null && engine.setVoice(voice) == TextToSpeech.SUCCESS
+                ttsReady = selectEmbeddedVoice(engine)
                 DebugHooks.voice("embeddedTts=$ttsReady")
                 if (ttsReady) deliver() else queued = null
             }
         }
     }
+    internal fun selectEmbeddedVoice(engine: TextToSpeech): Boolean {
+        val locale = Locale.getDefault()
+        val voice = engine.voices.orEmpty().filter {
+            !it.isNetworkConnectionRequired &&
+                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() &&
+                it.locale.language == locale.language
+        }.maxByOrNull { (if (it.locale.country == locale.country) 1000 else 0) + it.quality }
+        return voice != null && engine.setVoice(voice) == TextToSpeech.SUCCESS &&
+            engine.voice?.isNetworkConnectionRequired == false
+    }
+
     private fun deliver() {
         val text = queued ?: return
         queued = null

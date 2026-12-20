@@ -2,19 +2,44 @@ package io.github.anugrah55.muk
 
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.io.File
 import kotlinx.coroutines.*
 
 /** Streams a public synthetic phrase at real-time pace into the installed on-device recognizer. */
 object SpeechProbe {
-    fun run(service: MukService, expected: String) {
+    /** Exercise offline reply synthesis on a separate engine with playback volume set to zero. */
+    suspend fun reply(service: MukService) {
+        val ready = CompletableDeferred<Int>()
+        val finished = CompletableDeferred<Boolean>()
+        val engine = TextToSpeech(service) { ready.complete(it) }
+        try {
+            val embedded = withTimeoutOrNull(5000) { ready.await() } == TextToSpeech.SUCCESS &&
+                service.voice.selectEmbeddedVoice(engine)
+            Log.i("MukVoice", "embeddedTts=$embedded")
+            if (!embedded) return
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String) = Unit
+                override fun onDone(id: String) { finished.complete(true) }
+                @Deprecated("Legacy callback")
+                override fun onError(id: String) { finished.complete(false) }
+            })
+            val volume = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0f) }
+            val sent = engine.speak("Done", TextToSpeech.QUEUE_FLUSH, volume, "offline-probe")
+            val ok = sent == TextToSpeech.SUCCESS && withTimeoutOrNull(6000) { finished.await() } == true
+            Log.i("MukVoice", "silentReply=$ok")
+        } finally { engine.stop(); engine.shutdown() }
+    }
+
+    fun run(service: MukService, expected: String, decisionOnly: Boolean) {
         if (service.running || android.os.Build.VERSION.SDK_INT < 33 || !service.voice.onDevice) return
         val input = File(service.filesDir, "test-phrase.pcm")
         if (input.length() !in 4000..480000) return
         val (read, write) = ParcelFileDescriptor.createPipe()
         val ready = CompletableDeferred<Unit>()
         val end = java.util.concurrent.atomic.AtomicLong(0L)
-        service.startWarmup()
+        if (!decisionOnly) service.startWarmup()
         val producer = service.scope.launch(Dispatchers.IO) {
             runCatching {
                 withTimeoutOrNull(1500) { ready.await() }
@@ -40,6 +65,7 @@ object SpeechProbe {
             producer.cancel()
             runCatching { read.close() }
             runCatching { write.close() }
+            input.delete()
         }
         service.pill.status("Voice test", "Listening to a synthetic phrase")
         service.voice.capture(
@@ -50,7 +76,13 @@ object SpeechProbe {
                 Log.i("MukVoice", "fixture match=$match finalAfterAudioMs=" + (now()-stop) +
                     " endpointAfterAudioMs=" + (time-stop))
                 finish()
-                if (match && stop > 0 && !service.locked) {
+                if (decisionOnly) {
+                    // Isolated diagnostic. Never touch the real approval state or start an action.
+                    Log.i("MukVoice", "decisionOnly match=" +
+                        (VoiceDecision.answer(heard) == VoiceDecision.answer(expected)) +
+                        " understood=" + (VoiceDecision.answer(heard) != null))
+                    service.pill.idle()
+                } else if (match && stop > 0 && !service.locked) {
                     service.begin(RunOptions(heard, eval = true, started = stop, spoken = true))
                 } else {
                     service.clearWarmup()
@@ -63,10 +95,10 @@ object SpeechProbe {
                 Log.i("MukVoice", "fixture did not produce a phrase. " + it)
                 service.pill.idle()
             },
-            localOnly = true, audio = read, ready = { ready.complete(Unit) },
+            localOnly = true, audio = read, decisionOnly = decisionOnly, ready = { ready.complete(Unit) },
             // The recognizer detected the endpoint. Stop supplying synthetic silence now,
             // just as a microphone source stops recording the utterance.
-            endpoint = { if (end.get() > 0) producer.cancel() }
+            endpoint = { if (!decisionOnly && end.get() > 0) producer.cancel() }
         )
     }
 }

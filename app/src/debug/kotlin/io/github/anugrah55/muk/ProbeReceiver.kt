@@ -19,6 +19,11 @@ class ProbeReceiver : BroadcastReceiver() {
             " connected=" + (MukService.connected.value != null) +
             " providers=" + context.muk.providers.active().joinToString { it.id } +
             " ready=" + context.muk.prefs.getBoolean("ready", false))
+        if (intent.getBooleanExtra("embeddedVoice", false)) {
+            val service = MukService.connected.value ?: return
+            if (!service.running && !service.locked) service.scope.launch { SpeechProbe.reply(service) }
+            return
+        }
         if (intent.getBooleanExtra("usage", false)) {
             context.muk.providers.active().forEach { provider ->
                 Log.i("MukProbe", "Usage " + provider.id + " today=" + context.muk.quota.today(provider))
