@@ -7,6 +7,9 @@ local.properties
 *.jks
 *.keystore
 *.p12
+*.pass
+*.idsig
+/dist/
 *.pem
 *.apk
 *.aab
