@@ -19,6 +19,10 @@ class MukService : AccessibilityService() {
     val observer = Observer(this)
     val visuals by lazy { Visuals(this) }
     val consent by lazy { Consent(this) }
+    val voice by lazy { Voice(this) }
+    private var preparing: Job? = null
+    private var warmConnection: okhttp3.Call? = null
+    private var warmSnapshot: Pair<Long, Snapshot>? = null
     val hands by lazy { Hands(this) }
     val pill by lazy { Pill(this) }
     val changes = MutableStateFlow(0L)
@@ -27,7 +31,7 @@ class MukService : AccessibilityService() {
     private var job: Job? = null
     private var current: RunReport? = null
     val lastReport = MutableStateFlow<RunReport?>(null)
-    val running get() = job?.isActive == true
+    val running get() = job?.isActive == true || voice.listening
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -53,7 +57,76 @@ class MukService : AccessibilityService() {
     fun startPreferred() {
         if (muk.prefs.getBoolean("preferVoice", false)) listen() else pill.input()
     }
-    fun listen() = pill.input()
+    fun listen() {
+        if (running || locked || !muk.prefs.getBoolean("ready", false)) return
+        voice.silence()
+        muk.prefs.edit().putBoolean("preferVoice", true).apply()
+        notification.show()
+        val message = if (voice.onDevice) "On-device speech" else "System speech may send audio off this phone"
+        pill.status("Listening", message)
+        warmConnection = muk.brain.warm()
+        fun prepare() {
+            if (preparing?.isActive == true) return
+            preparing = scope.launch {
+                val stamp = changes.value
+                val screen = observer.read()
+                if (screen.screen.app.isNotBlank() && stamp == changes.value) warmSnapshot = stamp to screen
+            }
+        }
+        prepare()
+        voice.capture(onPartial = { partial ->
+            if (VoiceDecision.command(partial) == "stop") stop("speech")
+            else {
+                pill.status("Listening", Redact.safe(partial))
+                if (warmSnapshot?.first != changes.value) prepare()
+            }
+        }, onFinal = { text, end ->
+            preparing?.cancel()
+            if (VoiceDecision.command(text) == "stop") stop("speech")
+            else begin(RunOptions(text, started = end, spoken = true))
+        }, onError = {
+            clearWarmup()
+            notification.hide()
+            pill.status("Voice", it, true)
+        })
+    }
+
+    private fun clearWarmup() {
+        preparing?.cancel()
+        warmConnection?.cancel()
+        warmConnection = null
+        warmSnapshot = null
+    }
+
+    suspend fun confirm(text: String, sensitive: Boolean, spoken: Boolean): Boolean = coroutineScope {
+        voice.silence()
+        fun listenForDecision() {
+            if (!consent.waiting || voice.listening || locked) return
+            voice.capture(
+                onPartial = { if (VoiceDecision.command(it) == "stop") stop("speech") },
+                onFinal = { answer, _ ->
+                    val yes = VoiceDecision.answer(answer)
+                    if (yes != null) consent.answer(yes)
+                    else pill.status("Waiting for you", "Tap Confirm or Cancel")
+                },
+                onError = { pill.status("Waiting for you", "Tap Confirm or Cancel") },
+                localOnly = true
+            )
+        }
+        if (voice.onDevice && granted(android.Manifest.permission.RECORD_AUDIO)) consent.voice = {
+            pill.status("Listening", "Say yes or no")
+            listenForDecision()
+        }
+        val listenJob = if (spoken && consent.voice != null) launch {
+            delay(if (sensitive) 1000 else 400)
+            consent.voice?.invoke()
+        } else null
+        try { consent.request(text, sensitive) } finally {
+            listenJob?.cancel()
+            consent.voice = null
+            voice.cancel()
+        }
+    }
 
     fun begin(options: RunOptions, fromInput: Boolean = false) {
         if (running || consent.waiting || options.task.isBlank() || locked) return
@@ -65,6 +138,9 @@ class MukService : AccessibilityService() {
             task = options.task.trim().take(2000),
             stepByStep = !options.eval && muk.prefs.getBoolean("steps", false)
         ))
+        if (options.spoken) report.warmScreen = warmSnapshot?.takeIf { it.first == changes.value }?.second
+        clearWarmup()
+        voice.silence()
         current = report
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -74,6 +150,7 @@ class MukService : AccessibilityService() {
                     val before = changes.value
                     withTimeoutOrNull(420L) { changes.first { it != before } }
                 }
+                if (DebugHooks.hold(this@MukService, report)) return@launch
                 loop.run(report) { state, caption ->
                     if (current === report) pill.status(state, caption)
                 }
@@ -95,6 +172,7 @@ class MukService : AccessibilityService() {
                         "gate" -> "Stopped at confirmation"
                         else -> "Your turn"
                     }, report.summary, true)
+                    if (!report.options.eval && report.status in setOf("done","ask","handoff")) voice.speak(report.summary)
                 }
                 lastReport.value = report
                 DebugHooks.report(report)
@@ -107,6 +185,9 @@ class MukService : AccessibilityService() {
         val started = now()
         val wasActive = running || consent.waiting
         job?.cancel()
+        clearWarmup()
+        voice.cancel()
+        voice.silence()
         consent.answer(false)
         DebugHooks.stop()
         visuals.clear()
@@ -128,6 +209,8 @@ class MukService : AccessibilityService() {
     private fun shutdown() {
         if (connected.value === this) connected.value = null
         scope.cancel()
+        clearWarmup()
+        voice.close()
         notification.hide()
         visuals.clear()
         pill.remove()

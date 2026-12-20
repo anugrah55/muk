@@ -1,0 +1,176 @@
+package io.github.anugrah55.muk
+
+import android.Manifest
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import kotlinx.coroutines.*
+import java.util.Locale
+
+/** Main-thread, single-utterance recognition. No continuous microphone, wake word or audio files. */
+class Voice(private val service: MukService) {
+    private var recognizer: SpeechRecognizer? = null
+    private var timer: Job? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var queued: String? = null
+    private var token = 0
+    val listening get() = recognizer != null
+    val onDevice get() = SpeechRecognizer.isOnDeviceRecognitionAvailable(service)
+
+    fun capture(
+        onPartial: (String) -> Unit,
+        onFinal: (String, Long) -> Unit,
+        onError: (String) -> Unit,
+        localOnly: Boolean = false,
+        audio: android.os.ParcelFileDescriptor? = null,
+        ready: () -> Unit = {}
+    ) {
+        cancel()
+        if (!service.granted(Manifest.permission.RECORD_AUDIO)) {
+            onError("Allow the microphone in .muk settings, or type your task.")
+            return
+        }
+        val local = onDevice
+        if (!local && (localOnly || !service.muk.prefs.getBoolean("systemSpeech", false))) {
+            onError("On-device speech unavailable. Type instead, or opt into system speech in settings.")
+            return
+        }
+        val mine = token
+        var endedAt = 0L
+        var partial = ""
+        var repeats = 0
+        fun fail(message: String) {
+            if (token != mine) return
+            cancel()
+            onError(message)
+        }
+        try {
+            val speech = if (local) SpeechRecognizer.createOnDeviceSpeechRecognizer(service)
+                else SpeechRecognizer.createSpeechRecognizer(service)
+            recognizer = speech
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !localOnly || audio != null)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                if (audio != null && android.os.Build.VERSION.SDK_INT >= 33) {
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, audio)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16000)
+                }
+            }
+            speech.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (mine == token) { DebugHooks.voice("ready local=$local"); ready() }
+                }
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() {
+                    if (token == mine) endedAt = now()
+                }
+                override fun onError(error: Int) {
+                    if (token != mine) return
+                    DebugHooks.voice("error=$error")
+                    fail(when (error) {
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone unavailable. Check permissions or use typing."
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn’t catch that. Try again or type."
+                        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                            "Install the offline speech language for " + Locale.getDefault().displayName + ", or type."
+                        else -> "Speech unavailable right now ($error). Try typing."
+                    })
+                }
+                override fun onResults(results: Bundle?) {
+                    if (token != mine) return
+                    val alternatives = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    // Some on-device recognizers finish with an empty Bundle after multiple identical
+                    // partials. Wait for both end-of-speech and the final callback. Never infer consent.
+                    val stableTask = partial.takeIf {
+                        endedAt > 0 && repeats >= 2 && (!localOnly || audio != null)
+                    }
+                    val result = alternatives?.firstOrNull { it.isNotBlank() }?.trim() ?: stableTask
+                    if (result.isNullOrEmpty()) return fail("I didn’t hear a task.")
+                    val end = endedAt.takeIf { it > 0 } ?: now()
+                    DebugHooks.voice("final local=$local endCallback=" + (endedAt > 0) + " finalDelayMs=" + (now()-end))
+                    cancel()
+                    onFinal(result, end)
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    if (mine != token) return
+                    val next = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return
+                    repeats = if (partial == next) repeats + 1 else 1
+                    partial = next
+                    onPartial(next)
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+            speech.startListening(request)
+            timer = service.scope.launch { delay(25000); fail("Listening timed out. Try again.") }
+        } catch (_: Exception) { fail("Could not start speech. Try typing.") }
+    }
+
+    fun cancel() {
+        token++
+        timer?.cancel()
+        timer = null
+        val old = recognizer
+        recognizer = null
+        runCatching { old?.cancel() }
+        runCatching { old?.destroy() }
+    }
+
+    fun speak(text: String) {
+        if (!service.muk.prefs.getBoolean("speak", false) || text.isBlank() || service.locked) return
+        queued = text.take(1400)
+        if (ttsReady) { deliver(); return }
+        if (tts != null) return
+        tts = TextToSpeech(service) { code ->
+            service.scope.launch {
+                val engine = tts ?: return@launch
+                if (code != TextToSpeech.SUCCESS) { DebugHooks.voice("tts init failed"); return@launch }
+                val locale = Locale.getDefault()
+                val voice = engine.voices.orEmpty().filter {
+                    !it.isNetworkConnectionRequired &&
+                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() &&
+                        it.locale.language == locale.language
+                }.maxByOrNull { (if (it.locale.country == locale.country) 1000 else 0) + it.quality }
+                ttsReady = voice != null && engine.setVoice(voice) == TextToSpeech.SUCCESS
+                DebugHooks.voice("embeddedTts=$ttsReady")
+                if (ttsReady) deliver() else queued = null
+            }
+        }
+    }
+    private fun deliver() {
+        val text = queued ?: return
+        queued = null
+        if (!listening && !service.locked && tts?.voice?.isNetworkConnectionRequired == false)
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "muk-reply")
+    }
+    fun silence() {
+        queued = null
+        tts?.stop()
+    }
+    fun close() {
+        cancel()
+        silence()
+        tts?.shutdown()
+        tts = null
+        ttsReady = false
+    }
+}
+
+object VoiceDecision {
+    fun command(text: String) = text.lowercase(Locale.ROOT).trim().trimEnd('.', '!', '?')
+    fun answer(text: String): Boolean? = when (command(text)) {
+        "yes", "confirm", "yes confirm" -> true
+        "no", "cancel", "stop" -> false
+        else -> null
+    }
+}

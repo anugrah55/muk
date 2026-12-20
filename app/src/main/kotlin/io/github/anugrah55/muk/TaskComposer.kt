@@ -58,3 +58,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
         }
     }
 }
+
+@Composable fun Preference(key: String, name: String, description: String, default: Boolean = false) {
+    val prefs = LocalContext.current.muk.prefs
+    var value by remember(key) { mutableStateOf(prefs.getBoolean(key, default)) }
+    Toggle(name, value, description) {
+        value = it
+        prefs.edit().putBoolean(key, it).apply()
+    }
+}

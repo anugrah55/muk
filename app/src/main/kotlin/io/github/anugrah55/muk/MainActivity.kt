@@ -143,6 +143,12 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                         if (service == null) WideButton("Open Accessibility") { context.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
                         Panel {
                             Title("Settings")
+                            Preference("pill", "Floating pill", "Drag the .muk logo to move it.", true)
+                            Preference("steps", "Step by step", "Review each proposed action before it runs.")
+                            Preference("speak", "Speak replies", "Uses an installed offline voice only.")
+                            if (!offline) Preference("systemSpeech", "Use system speech", "Google or Samsung may receive audio. Turn this off to type only.")
+                            if (!microphone) OutlinedButton({ permission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
+                            if (Build.VERSION.SDK_INT >= 33 && !notification) OutlinedButton({ permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
                             FilledTonalButton({ page = 5 }) { Text("Providers & keys") }
                             TextButton({ page = 0 }) { Text("Review setup") }
                         }

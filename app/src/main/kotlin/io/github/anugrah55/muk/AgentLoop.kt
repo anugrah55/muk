@@ -6,7 +6,7 @@ import kotlin.coroutines.coroutineContext
 data class RunOptions(
     val task: String, val eval: Boolean = false, val vision: String = "auto",
     val started: Long = now(), val mode: Mode = Guard.mode(task),
-    val stepByStep: Boolean = false, val preferences: String = ""
+    val stepByStep: Boolean = false, val preferences: String = "", val spoken: Boolean = false
 )
 data class StepTiming(val tool: String, val actionMs: Long, val settleMs: Long, val ok: Boolean)
 class RunReport(val options: RunOptions) {
@@ -19,6 +19,7 @@ class RunReport(val options: RunOptions) {
     var gates = 0
     var replay = false
     var confirmationMs = 0L
+    var warmScreen: Snapshot? = null
     val firstMs get() = firstAction?.let { (it - options.started).coerceAtLeast(0) }
     val requestMs get() = requests.firstOrNull()?.let { (it.sentAt - options.started).coerceAtLeast(0) }
     fun finish(result: String, message: String) {
@@ -55,7 +56,8 @@ class AgentLoop(private val service: MukService) {
             coroutineContext.ensureActive()
             caption("Thinking", "Reading the screen")
             if (service.locked) { report.finish("handoff", "Please unlock your phone."); return }
-            val base = service.observer.read()
+            val base = report.warmScreen?.takeIf { rounds == 1 } ?: service.observer.read()
+            report.warmScreen = null
             val s = base.screen
             if (s.app.isEmpty() && history.isNotEmpty()) {
                 report.finish("handoff", "Android has hidden this screen. Open the target page manually.")
@@ -106,7 +108,7 @@ class AgentLoop(private val service: MukService) {
                 if (o.stepByStep && check.verdict == Verdict.ALLOW && !o.eval) {
                     caption("Waiting for you", description)
                     val shownAt = now()
-                    val accepted = service.consent.request(description, false)
+                    val accepted = service.confirm(description, false, o.spoken)
                     report.confirmationMs += now() - shownAt
                     if (!accepted) { report.finish("cancelled", "Cancelled"); return@plan false }
                 }
@@ -116,7 +118,7 @@ class AgentLoop(private val service: MukService) {
                     if (o.eval) return@run false
                     caption("Waiting for you", "Review the action")
                     val shownAt = now()
-                    val yes = service.consent.request(gate.reason)
+                    val yes = service.confirm(gate.reason, true, o.spoken)
                     report.confirmationMs += now() - shownAt
                     yes
                 }

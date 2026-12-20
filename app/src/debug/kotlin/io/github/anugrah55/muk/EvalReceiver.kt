@@ -18,6 +18,10 @@ class EvalReceiver : BroadcastReceiver() {
         val text = intent.getStringExtra("task") ?: intent.getStringExtra("encoded")?.let {
             runCatching { String(Base64.decode(it, Base64.URL_SAFE)) }.getOrNull()
         } ?: return
+        if (intent.getBooleanExtra("speechFixture", false)) {
+            SpeechProbe.run(service, text)
+            return
+        }
         val vision = intent.getStringExtra("vision")?.takeIf { it in listOf("text", "image", "auto") } ?: "auto"
         Log.i("MukEval", "START eval=true vision=$vision")
         service.begin(RunOptions(text, eval = true, vision = vision))

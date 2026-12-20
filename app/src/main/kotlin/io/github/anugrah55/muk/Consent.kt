@@ -73,7 +73,7 @@ class Consent(private val service: MukService) {
         }
         panel.addView(buttons)
         voice?.let { listen ->
-            panel.addView(label("Say yes or no", 15f).apply {
+            panel.addView(label("Tap to say yes or no", 15f).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, service.dp(16), 0, 0)
                 setOnClickListener { listen() }

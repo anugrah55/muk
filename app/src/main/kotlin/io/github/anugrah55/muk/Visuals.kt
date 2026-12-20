@@ -35,7 +35,7 @@ class Visuals(private val service: MukService) {
         show(9000) { canvas, p ->
             val d = density
             val r = RectF(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
-            r.inset(2 * d, 2 * d)
+            r.inset(-3 * d, -3 * d)
             p.style = Paint.Style.STROKE
             p.color = Color.BLACK
             p.strokeWidth = 6 * d
@@ -59,6 +59,20 @@ class Visuals(private val service: MukService) {
             p.color = Color.BLACK
             canvas.drawRoundRect(card, 12*d, 12*d, p)
             p.color = Color.WHITE
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = d
+            canvas.drawRoundRect(card, 12*d, 12*d, p)
+            val markerX = r.centerX().coerceIn(card.left + 16*d, card.right - 16*d)
+            val edge = if (card.top >= r.bottom) card.top else card.bottom
+            val sign = if (card.top >= r.bottom) -1 else 1
+            val pointer = Path().apply {
+                moveTo(markerX - 7*d, edge)
+                lineTo(markerX, edge + sign * 7*d)
+                lineTo(markerX + 7*d, edge)
+                close()
+            }
+            p.style = Paint.Style.FILL
+            canvas.drawPath(pointer, p)
             lines.take(4).forEachIndexed { i, text -> canvas.drawText(text, 30*d, top + (28+i*21)*d, p) }
         }
     }

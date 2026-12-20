@@ -10,7 +10,7 @@ object Guard {
     private val risk = Regex("""(?i)\b(send|sending|reply|forward|post|publish|upload|submit|comment|like|follow|subscribe|unfollow|invite|call|dial|pay|payment|purchase|buy|order|checkout|transfer|donate|book|reserve|bid|delete|remove|trash|erase|discard|clear|reset|archive|install|uninstall|update|share|export|copy link|sync|grant|allow|agree|accept|confirm|approve|authori[sz]e|save|apply|connect|pair|join|sign in|sign out|log in|log out|security|account|block|report|factory|disable|enable|cancel subscription|force stop|revoke|unsubscribe|unblock|permission|permissions|privacy|accessibility|fingerprint|unlock|device admin|change lock|developer options|usb debugging|auto blocker|airplane|flight mode|hotspot|mobile data|bluetooth|wi fi|location|nfc)\b|भेज|हटाएं|हटाएँ|भुगतान|इंस्टॉल|साझा|कॉल""")
     private val secret = Regex("""(?i)password|passcode|pin.?code|one.?time|verification.?code|security.?code|\botp\b|\bpin\b|\bcvv\b|credit.?card|debit.?card|card.?number|authenticat(or|ion).?code|2fa|recovery.?phrase""")
     private val read = Regex("""(?i)^(what('?s| is| are) (on|this)|summari[sz]e|describe|read (this|the|my)|explain (this|the|my)|what does|tell me (what|about))\b""")
-    private val guide = Regex("""(?i)^(where|how (do|can|to|would)|guide|highlight|show me (where|how)|point (me|out)|help me find|which (button|control))\b""")
+    private val guide = Regex("""(?i)^(where|how (do|can|to|would|should)|guide|highlight|show me (where|how)|point (me|out)|help me find|which (button|control))\b""")
 
     fun mode(task: String): Mode {
         val s = task.trim().replace('’', '\'').replace(Regex("(?i)^(please |can you |could you )+"), "")

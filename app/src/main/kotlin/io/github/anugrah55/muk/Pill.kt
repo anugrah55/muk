@@ -33,6 +33,7 @@ class Pill(private val service: MukService) {
     }
     private var attached = false
     private var editing = false
+    private var positionSaved = false
     private var idleTimer: Job? = null
     private var title: TextView? = null
     private var detail: TextView? = null
@@ -81,6 +82,7 @@ class Pill(private val service: MukService) {
                     if (moving) move(x + dx.toInt(), y + dy.toInt())
                 }
                 MotionEvent.ACTION_UP -> if (!moving) v.performClick() else {
+                    positionSaved = true
                     prefs.edit().putInt("pillX", params.x).putInt("pillY", params.y).apply()
                 }
             }
@@ -119,6 +121,10 @@ class Pill(private val service: MukService) {
         }
         if (shown == "idle" && attached) return
         reset("idle")
+        if (!positionSaved) {
+            params.x = prefs.getInt("pillX", d(16))
+            params.y = prefs.getInt("pillY", d(65))
+        }
         val logo = ImageView(service).apply {
             setImageResource(R.drawable.muk_mark)
             contentDescription = "Start .muk"
@@ -214,6 +220,7 @@ class Pill(private val service: MukService) {
         row.getLocationOnScreen(location)
         if (x in location[0]-d(6)..location[0]+row.width+d(6) &&
             y in location[1]-d(6)..location[1]+row.height+d(6)) {
+            positionSaved = false
             move(params.x, if (y < area.height()/2) area.height()-d(178) else d(18))
         }
     }
