@@ -1,0 +1,55 @@
+package io.github.anugrah55.muk
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.speech.SpeechRecognizer
+import android.util.Log
+import kotlinx.coroutines.*
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
+
+/** Explicit, shell-only debug probe. Sends no credentials, task or screen content. */
+class ProbeReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Log.i("MukProbe", "onDevice=" + SpeechRecognizer.isOnDeviceRecognitionAvailable(context) +
+            " default=" + SpeechRecognizer.isRecognitionAvailable(context) +
+            " connected=" + (MukService.connected.value != null) +
+            " providers=" + context.muk.providers.active().joinToString { it.id } +
+            " ready=" + context.muk.prefs.getBoolean("ready", false))
+        if (intent.getBooleanExtra("tree", false)) {
+            val service = MukService.connected.value ?: return
+            service.scope.launch {
+                val s = service.observer.read().screen
+                Log.i("MukProbe", "screen=" + s.app + " count=" + s.elements.size)
+                s.elements.forEach { Log.d("MukProbe", it.line()) }
+            }
+        }
+        if (!intent.getBooleanExtra("network", false)) return
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val http = OkHttpClient.Builder().callTimeout(4, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(false).followRedirects(false).build()
+                coroutineScope {
+                    Catalog.defaults.take(2).forEach { provider ->
+                        launch {
+                            repeat(2) { index ->
+                                val start = SystemClock.elapsedRealtime()
+                                val request = Request.Builder().url(provider.base.removeSuffix("/openai") + "/models").get().build()
+                                val result = runCatching { http.newCall(request).execute().use { it.code.toString() } }
+                                    .getOrElse { it.javaClass.simpleName }
+                                Log.i("MukProbe", provider.name + " probe=" + index + " status=" + result +
+                                    " elapsedMs=" + (SystemClock.elapsedRealtime() - start))
+                            }
+                        }
+                    }
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
