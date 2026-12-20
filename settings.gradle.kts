@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "muk"
-include(":app")
+include(":app", ":lab")

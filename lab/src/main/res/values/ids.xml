@@ -1,0 +1,11 @@
+<resources>
+    <item name="hit" type="id" />
+    <item name="row" type="id" />
+    <item name="input" type="id" />
+    <item name="slider" type="id" />
+    <item name="send" type="id" />
+    <item name="result" type="id" />
+    <item name="scroll" type="id" />
+    <item name="long_press" type="id" />
+    <item name="toggle" type="id" />
+</resources>
