@@ -9,6 +9,8 @@ Checked 21 December 2026 (IST). Use an account with billing off and a free model
 | [OpenRouter limits](https://openrouter.ai/docs/api-reference/limits) | Free variants have 20 RPM and 50 RPD for an account with no purchases. | Only [openrouter/free](https://openrouter.ai/openrouter/free) or a model ID ending in `:free`. The request also caps price at zero and requests providers that decline data collection. This can leave no available host. |
 | Custom | No universal quota, price or privacy policy. | An HTTPS chat completions base URL and a user-verified free model. Verify the endpoint, limits, privacy terms and account settings yourself. Changing hosts requires a new key. |
 
+[Groq’s acceptable use policy](https://console.groq.com/docs/legal/ai-policy) prohibits coordinating multiple accounts or organisations to exceed limits. Use your own key. .muk switches providers when a host is capped and never rotates other people’s Groq keys.
+
 The free Groq and Google keys both returned valid streamed actions on the M56. A short request with no screen data produced first-token/total times of 421/428 ms on Groq and 3,666/3,669 ms on Gemini. These are single samples, not task latency estimates.
 
 ## Counting and fallback

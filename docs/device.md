@@ -26,3 +26,17 @@ Use Action panel in the debug app or `tools/action.py '{"tool":"tap","id":4}'` a
 On this M56 with touchblock active, a 500,191 normalised coordinate landed on the practice target once. Dispatch plus callback took 94 ms. A vertical swipe took 267 ms and reached row 20. The separate click on the child label triggered its parent's click handler. Long press, entering test text, IME Done, slider 40% (80/200), both node and screen scrolling, and a visibly aligned guidance outline worked. The simulated Send gate was cancelled and the fake handler was never invoked. Home, recents, back, notifications and quick settings were checked against foreground window changes. A misspelt calculator name opened Samsung Calculator. The wait, ask and done panel commands returned successfully.
 
 The separate test controller and action panel are debug-only. The shell import helper takes hidden input from a terminal and pipes it into the debug app, which encrypts it immediately. Do not use that helper for a release build.
+
+## Stop and guidance checks
+
+Each exercise ran on the phone. The debug-only `__stop_probe__` task waits without a model call or action. Elapsed times begin in the input handler, so they exclude the Android dispatch delay and the time to open the notification shade.
+
+| Trigger | Time through cancellation and cleanup |
+| --- | ---: |
+| Pill Stop | 36 ms |
+| Physical volume down | 41 ms |
+| Expanded notification Stop button | 36 ms |
+
+A synthetic `adb shell input keyevent 25` changed the volume without invoking key filtering on this device. The physical button did invoke it while Voice Access and the touch blocker were active. System-wide key filters can conflict on other devices. The JVM network test separately cancels a blocked streaming response. A started gesture may finish its short stroke.
+
+The first Settings experiment resumed Developer options and stopped on a loop. Launching Settings with a clear-top intent fixed the navigation. The retest reached Display in 2,824 ms with 573 ms to first action, four Groq calls and one stale tap rejected. Dark was selected and locked by power saving, so this verifies detection, not a Light → Dark change. On Instagram's app notification settings page the guidance-only test used one Groq request, highlighted the correct switch in 763 ms, completed in 840 ms, and left it off.
