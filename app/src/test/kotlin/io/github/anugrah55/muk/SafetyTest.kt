@@ -30,6 +30,32 @@ class SafetyTest {
         assertEquals(Verdict.CONFIRM, risk(s, Act("tap_xy", "x" to 45, "y" to 60)))
         assertEquals(Verdict.HANDOFF, risk(s, Act("whatsapp", "contact" to "A", "message" to "OTP 123456")))
     }
+    @Test fun onceSurvivesANewCounterValue() {
+        val once = OnceOnly("Tap the target once")
+        val first = screen("Target")
+        val changed = first.copy(elements = first.elements + Element(2,"Text","Count 1","counter",Box(1,1,2,2)))
+        assertFalse(once.duplicate(first,tap))
+        once.record(first,tap)
+        assertTrue(once.duplicate(changed,tap))
+        assertFalse(once.duplicate(screen("Other"),tap))
+        val unrestricted = OnceOnly("Tap three times")
+        unrestricted.record(first,tap)
+        assertFalse(unrestricted.duplicate(first,tap))
+    }
+
+    @Test fun unfulfilledGoalsCanVetoPrematureCompletion() {
+        val s = screen("Show hints")
+        val toggle = s.elements.first().copy(checked = false)
+        val off = s.copy(elements = listOf(toggle))
+        val on = s.copy(elements = listOf(toggle.copy(checked = true)))
+        assertNotNull(GoalCheck.unmet("Tap once and turn on Show hints.", off))
+        assertNull(GoalCheck.unmet("Tap once and turn on Show hints.", on))
+        assertNotNull(GoalCheck.unmet("Disable Show hints", on))
+        val slider = toggle.copy(viewId = "brightness_seekbar", progress = Range(0f,200f,130f))
+        assertNotNull(GoalCheck.unmet("Set brightness to about 40%", s.copy(elements = listOf(slider))))
+        assertNull(GoalCheck.unmet("Set brightness to 65%", s.copy(elements = listOf(slider))))
+    }
+
     @Test fun guidanceCanOnlyRead() {
         for (tool in Tools.formats.keys - Tools.readOnly) for (mode in listOf(Mode.GUIDE, Mode.READ)) {
             assertEquals(tool, Verdict.HANDOFF, Guard.evaluate(Act(tool), screen(), mode, "").verdict)

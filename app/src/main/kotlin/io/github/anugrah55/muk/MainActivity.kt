@@ -144,6 +144,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                         Panel {
                             Title("Settings")
                             Preference("pill", "Floating pill", "Drag the .muk logo to move it.", true)
+                            Preference("images", "Always send screenshot", "Include a marked image on model calls when available. It can expose private details. Shortcuts stay local.")
                             Preference("steps", "Step by step", "Review each proposed action before it runs.")
                             Preference("speak", "Speak replies", "Uses an installed offline voice only.")
                             if (!offline) Preference("systemSpeech", "Use system speech", "Google or Samsung may receive audio. Turn this off to type only.")

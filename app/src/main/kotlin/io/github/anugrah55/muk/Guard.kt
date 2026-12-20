@@ -20,6 +20,8 @@ object Guard {
             else -> Mode.ACT
         }
     }
+    private val personalContent = Regex("""(?i)\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|(?:\d[ ()+-]?){9,}|\b(?:my (?:name|address|email|number|family)|message|whatsapp|contacts?|location history|medical|profile photo)\b""")
+    fun personal(value: String) = personalContent.containsMatchIn(value)
     fun chat(pkg: String) = message.containsMatchIn(pkg)
     fun sensitiveApp(pkg: String) = sensitive.containsMatchIn(pkg)
     fun secretText(value: String) = Redact.privateText(value) || secret.containsMatchIn(value)

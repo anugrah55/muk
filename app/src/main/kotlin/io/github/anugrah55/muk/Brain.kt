@@ -24,7 +24,7 @@ class Brain(private val providers: Providers, private val quota: Quota,
             }
             val request = withContext(Dispatchers.Default) { client.request(p, key, prompt) }
             val reserve = quota.reserve(p, prompt.estimate) ?: continue
-            val timing = ModelTiming(p.id).apply { sentAt = now() }
+            val timing = ModelTiming(p.id, prompt.jpegBase64 != null).apply { sentAt = now() }
             attempts += timing
             var cooldown = 0L
             try {

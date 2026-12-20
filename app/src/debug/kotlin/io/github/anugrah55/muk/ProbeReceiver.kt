@@ -19,6 +19,11 @@ class ProbeReceiver : BroadcastReceiver() {
             " connected=" + (MukService.connected.value != null) +
             " providers=" + context.muk.providers.active().joinToString { it.id } +
             " ready=" + context.muk.prefs.getBoolean("ready", false))
+        if (intent.getBooleanExtra("usage", false)) {
+            context.muk.providers.active().forEach { provider ->
+                Log.i("MukProbe", "Usage " + provider.id + " today=" + context.muk.quota.today(provider))
+            }
+        }
         intent.getStringExtra("test")?.let { id ->
             val service = MukService.connected.value ?: return
             val provider = context.muk.providers.active().firstOrNull { it.id == id } ?: return

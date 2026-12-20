@@ -20,13 +20,15 @@ class RunReport(val options: RunOptions) {
     var gates = 0
     var replay = false
     var shortcut = false
+    val images get() = requests.count { it.image }
+    var imageUnavailable = false
     var confirmationMs = 0L
     var warmScreen: Snapshot? = null
     val firstMs get() = firstAction?.let { (it - options.started).coerceAtLeast(0) }
     val requestMs get() = requests.firstOrNull()?.let { (it.sentAt - options.started).coerceAtLeast(0) }
     fun finish(result: String, message: String) {
         status = result
-        summary = message
+        summary = message + if (imageUnavailable && result == "done") " Image unavailable. Used screen text." else ""
         total = now() - options.started
     }
 }
@@ -41,6 +43,19 @@ class Repetition {
     }
 }
 
+/** A visible counter may change after each tap. A task saying "once" still means one tap. */
+class OnceOnly(task: String) {
+    private val active = Regex("""(?i)\b(once|only one time|exactly one time|just one time)\b""").containsMatchIn(task)
+    private val previous = mutableSetOf<List<String>>()
+    private fun key(screen: Screen, a: Act): List<String>? {
+        if (!active || a.tool !in setOf("tap", "long_press")) return null
+        val e = screen.element(a.id) ?: return null
+        return listOf(screen.app, a.tool, e.role, e.viewId, e.label)
+    }
+    fun duplicate(screen: Screen, a: Act) = key(screen, a)?.let(previous::contains) == true
+    fun record(screen: Screen, a: Act) { key(screen, a)?.let(previous::add) }
+}
+
 class AgentLoop(private val service: MukService) {
     suspend fun run(report: RunReport, caption: (String, String) -> Unit) =
         Session(report, caption).execute()
@@ -50,6 +65,11 @@ class AgentLoop(private val service: MukService) {
         private val task = o.task
         private val history = mutableListOf<String>()
         private val repeats = Repetition()
+        private val once = OnceOnly(task)
+        private var refusedRepeat = false
+        private var requested = false
+        private var noImage = false
+        private var canAskForImage = false
         private val running get() = report.status == "running" && report.steps.size < 25
 
         suspend fun execute() {
@@ -86,10 +106,25 @@ class AgentLoop(private val service: MukService) {
                     report.finish("handoff", "A protected screen is open. Continue manually.")
                     return
                 }
-                val prompt = Planner.prompt(task, o.mode, s, history, o.preferences)
+                val wanted = !noImage && ImagePolicy.wants(o.vision, s.poor, requested)
+                requested = false
+                val picture = if (wanted) {
+                    caption("Thinking", "Reading a marked screenshot")
+                    if (service.muk.providers.active().none { it.vision })
+                        ImageInput(note = "Image unavailable. Use the element list.")
+                    else service.vision.capture(s)
+                } else ImageInput()
+                if (picture.unavailable) {
+                    report.imageUnavailable = true
+                    noImage = true
+                }
+                canAskForImage = !wanted && !noImage && o.vision == "auto"
+                val note = if ((!canAskForImage && picture.jpeg == null) || noImage)
+                    "Image unavailable. Work from the text only." else picture.note
+                val prompt = Planner.prompt(task, o.mode, s, history, o.preferences, picture.jpeg, note)
                 caption("Thinking", "Choosing the next step")
                 var snapshot = base
-                service.muk.brain.plan(prompt, attempts = report.requests) { a ->
+                try { service.muk.brain.plan(prompt, attempts = report.requests) { a ->
                     val screen = snapshot.screen
                     if (a.usesElement && (screen.app != s.app ||
                             screen.element(a.id)?.identity != s.element(a.id)?.identity)) {
@@ -99,6 +134,11 @@ class AgentLoop(private val service: MukService) {
                     if (!step(a, snapshot) || !running) return@plan false
                     snapshot = service.observer.read()
                     snapshot.screen.app == s.app && !snapshot.screen.hasSecret
+                } } catch (e: ModelFailure) {
+                    if (picture.jpeg == null) throw e
+                    noImage = true
+                    report.imageUnavailable = true
+                    history += "Image provider unavailable. Use visible elements only."
                 }
             }
             if (report.status == "running") report.finish("limit", "Stopped after 25 steps. Please take over.")
@@ -121,13 +161,31 @@ class AgentLoop(private val service: MukService) {
             coroutineContext.ensureActive()
             if (!running) return false
             val screen = snapshot.screen
+            if (once.duplicate(screen, a)) {
+                history += "Already performed once. Do not repeat " + a.label() + ". Continue only with remaining steps or finish."
+                if (refusedRepeat) report.finish("loop", "Stopped to avoid repeating a step you requested once.")
+                refusedRepeat = true
+                return false
+            }
             if (repeats.repeated(screen, a)) {
                 report.finish("loop", "The same action kept returning to this screen. Please take over.")
                 return false
             }
+            if (a.tool == "done" && o.mode == Mode.ACT) {
+                val unmet = GoalCheck.unmet(task, screen)
+                if (unmet != null) {
+                    if (unmet in history) report.finish("handoff", "I could not verify every change. $unmet")
+                    else history += unmet
+                    return false
+                }
+            }
             if (a.tool == "done" || a.tool == "ask_user") {
                 report.finish(if (a.tool == "done") "done" else "ask",
                     a["summary"].ifEmpty { a["question"] })
+                return false
+            }
+            if (a.tool == "screenshot" && canAskForImage) {
+                requested = true
                 return false
             }
             if (a.tool !in Tools.formats || a.tool == "screenshot") {
@@ -163,7 +221,8 @@ class AgentLoop(private val service: MukService) {
             }
             if (result.ok && a.tool != "wait" && report.firstAction == null) report.firstAction = result.issuedAt
             report.steps += StepTiming(a.tool, result.actionMs, result.settleMs, result.ok)
-            history += a.label() + " → " + result.note
+            if (result.ok) once.record(screen, a)
+            history += description + " → " + result.note
             if (result.handoff) { report.finish("handoff", result.note); return false }
             if (!result.ok && result.gated) {
                 report.finish("cancelled", "Cancelled or the screen changed. No retry.")

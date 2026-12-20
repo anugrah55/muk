@@ -18,6 +18,7 @@ class MukService : AccessibilityService() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val observer = Observer(this)
     val visuals by lazy { Visuals(this) }
+    val vision by lazy { Vision(this) }
     val consent by lazy { Consent(this) }
     val voice by lazy { Voice(this) }
     private var preparing: Job? = null
@@ -137,6 +138,7 @@ class MukService : AccessibilityService() {
         }
         val report = RunReport(options.copy(
             task = options.task.trim().take(2000),
+            vision = if (!options.eval && muk.prefs.getBoolean("images", false)) "image" else options.vision,
             stepByStep = !options.eval && muk.prefs.getBoolean("steps", false)
         ))
         if (options.spoken) report.warmScreen = warmSnapshot?.takeIf { it.first == changes.value }?.second
@@ -167,7 +169,9 @@ class MukService : AccessibilityService() {
                 if (current === report) {
                     current = null
                     notification.hide()
-                    if (report.status == "cancelled" || locked) pill.idle()
+                    if (report.status == "cancelled" || locked ||
+                        report.status == "done" && report.steps.lastOrNull()?.tool == "highlight" && !report.imageUnavailable)
+                        pill.idle()
                     else pill.status(when (report.status) {
                         "done", "confirmed" -> "Done"
                         "gate" -> "Stopped at confirmation"

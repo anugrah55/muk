@@ -66,6 +66,29 @@ object DebugPanel {
         }
     }
 
+    private fun preview(service: MukService, jpeg: String) {
+        val bytes = Base64.decode(jpeg, Base64.NO_WRAP)
+        val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
+        val preview = android.widget.ImageView(service).apply {
+            setImageBitmap(bitmap)
+            setBackgroundColor(android.graphics.Color.BLACK)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }
+        val wm = service.getSystemService(android.view.WindowManager::class.java)
+        val flags = android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val params = android.view.WindowManager.LayoutParams(-1, -1,
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags,
+            android.graphics.PixelFormat.OPAQUE)
+        wm.addView(preview, params)
+        service.scope.launch {
+            try { delay(4200) }
+            finally {
+                runCatching { wm.removeViewImmediate(preview) }
+                bitmap.recycle()
+            }
+        }
+    }
     fun cancel() { current?.cancel() }
     fun run(service: MukService, a: Act, before: Long? = null) {
         if (service.running || current?.isActive == true || service.consent.waiting) return
@@ -77,6 +100,12 @@ object DebugPanel {
                 }
                 val snapshot = service.observer.read()
                 val outcome = when (a.tool) {
+                    "screenshot" -> {
+                        val started = now()
+                        val frame = service.vision.capture(snapshot.screen)
+                        if (frame.jpeg != null) preview(service, frame.jpeg)
+                        Outcome(frame.jpeg != null, frame.note, now() - started)
+                    }
                     "done", "ask_user" -> {
                         android.widget.Toast.makeText(service, a["summary"] + a["question"], android.widget.Toast.LENGTH_LONG).show()
                         Outcome(true, "displayed")

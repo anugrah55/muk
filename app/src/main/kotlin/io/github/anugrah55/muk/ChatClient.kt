@@ -18,7 +18,7 @@ data class Prompt(val system: String, val user: String, val jpegBase64: String? 
 }
 
 class ModelFailure(val explanation: String, val status: Int = 0, val retryMs: Long = 0) : Exception(explanation)
-class ModelTiming(val provider: String) {
+class ModelTiming(val provider: String, val image: Boolean = false) {
     var sentAt = 0L
     @Volatile var firstMs: Long? = null
     @Volatile var totalMs = 0L

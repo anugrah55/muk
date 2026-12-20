@@ -23,6 +23,7 @@ class Pill(private val service: MukService) {
         y = prefs.getInt("pillY", d(65))
         softInputMode = LayoutParams.SOFT_INPUT_ADJUST_PAN
         title = ".muk"
+        windowAnimations = 0
     }
     private val row = LinearLayout(service).apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -225,7 +226,17 @@ class Pill(private val service: MukService) {
         }
     }
 
-    fun visible(value: Boolean) { if (attached) row.visibility = if (value) View.VISIBLE else View.INVISIBLE }
+    // On One UI changing View.visibility can leave the previous surface in the captured frame.
+    // Detach it and restore only the same presentation. Stop or a lock can supersede it.
+    fun detachForFrame(): () -> Unit {
+        if (!attached) return {}
+        val presentation = shown
+        wm.removeViewImmediate(row)
+        attached = false
+        return {
+            if (!attached && presentation == shown && !service.locked && service.scope.isActive) show()
+        }
+    }
     fun remove() {
         idleTimer?.cancel()
         if (attached) runCatching { wm.removeViewImmediate(row) }
