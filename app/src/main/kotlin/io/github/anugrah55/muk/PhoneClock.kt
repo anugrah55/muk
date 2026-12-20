@@ -42,13 +42,10 @@ class PhoneClock(private val service: MukService) {
         if (zone.rules.getValidOffsets(time).size != 1) return false
         val stamp = time.atZone(zone).toInstant().toEpochMilli()
         val alarms = service.getSystemService(AlarmManager::class.java)
-        if (!preview && alarms.nextAlarmClock?.triggerTime == stamp) return true
-        // Suppress a rapid duplicate when another earlier alarm hides this one from AlarmManager.
+        if (!preview && alarms.nextAlarmClock?.triggerTime?.div(60000) == stamp / 60000) return true
+        // An earlier alarm can obscure the one we created. Check Clock instead of creating a duplicate.
         val last = service.muk.prefs.getLong("alarmAt", 0)
-        if (!preview && last == stamp && System.currentTimeMillis() - service.muk.prefs.getLong("alarmIssued", 0) in 0..120000) {
-            apps.launch(Intent(AlarmClock.ACTION_SHOW_ALARMS))
-            return false
-        }
+        if (!preview && last == stamp) return existing(time)
         coroutineContext.ensureActive()
         val accepted = if (target.needsDate || preview) {
             if (a["label"].isNotBlank() || !a["tomorrow"].toBoolean()) return false
@@ -61,9 +58,33 @@ class PhoneClock(private val service: MukService) {
             a["label"].takeIf { it.isNotEmpty() }?.let { intent.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
             apps.launch(intent)
         }
-        if (accepted && !preview) service.muk.prefs.edit().putLong("alarmAt", stamp)
-            .putLong("alarmIssued", System.currentTimeMillis()).apply()
+        if (accepted && !preview) service.muk.prefs.edit().putLong("alarmAt", stamp).apply()
         return accepted
+    }
+
+    private suspend fun existing(time: LocalDateTime): Boolean {
+        if (!apps.launch(Intent(AlarmClock.ACTION_SHOW_ALARMS).setPackage(samsung)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))) return false
+        return withTimeoutOrNull(3600) {
+            var list = await { it.elements.any { e -> e.isField("alarm_list") } } ?: return@withTimeoutOrNull false
+            repeat(6) {
+                ensureActive()
+                if (list.screen.containsAlarm(time)) {
+                    DebugHooks.event("Verified an existing one-time alarm")
+                    return@withTimeoutOrNull true
+                }
+                val e = list.screen.elements.singleOrNull { it.isField("alarm_list") && it.scrollable }
+                    ?: return@withTimeoutOrNull false
+                val tick = service.changes.value
+                val prev = list.screen.fingerprint
+                if (service.locked || service.rootInActiveWindow?.packageName?.toString() != samsung ||
+                    list.node(e.id)?.performAction(A.ACTION_SCROLL_FORWARD.id) != true) return@withTimeoutOrNull false
+                Settle(service.changes).after(Act("scroll","id" to e.id, "dir" to "down"),tick)
+                list = await { it.fingerprint != prev && it.elements.any { item -> item.isField("alarm_list") } }
+                    ?: return@withTimeoutOrNull false
+            }
+            false
+        } ?: false
     }
 
     private fun Element.isField(id: String) = owner == samsung && viewId == "$samsung:id/$id"
@@ -76,7 +97,7 @@ class PhoneClock(private val service: MukService) {
         it.isField("numberpicker_input") && it.label in setOf("AM", "PM")
     }?.label
 
-    private suspend fun await(check: (Screen) -> Boolean): Snapshot? = withTimeoutOrNull(1550) {
+    private suspend fun await(timeout: Long = 1700, check: (Screen) -> Boolean): Snapshot? = withTimeoutOrNull(timeout) {
         var found: Snapshot? = null
         while (found == null) {
             ensureActive()
@@ -103,36 +124,37 @@ class PhoneClock(private val service: MukService) {
         }
     }
 
-    private suspend fun change(part: String, value: Int): Boolean {
+    private suspend fun change(base: Snapshot, part: String, value: Int): Snapshot? {
         DebugHooks.event("Clock checking $part")
-        val base = await { it.digit(part) != null } ?: return false
-        if (base.screen.value(part) == value) return true
-        if (base.screen.digit(part)?.focused != true && !press(base, base.screen.digit(part))) return false
+        if (base.screen.value(part) == value) return base
+        if (base.screen.digit(part)?.focused != true && !press(base, base.screen.digit(part))) return null
         DebugHooks.event("Clock editing $part")
-        val edit = await { it.digit(part)?.focused == true } ?: return false
-        val node = edit.node(edit.screen.digit(part)?.id) ?: return false
+        val edit = await { it.digit(part)?.focused == true } ?: return null
+        val node = edit.node(edit.screen.digit(part)?.id) ?: return null
         coroutineContext.ensureActive()
-        if (!node.refresh() || !node.isFocused || !node.isEditable || service.locked) return false
+        if (!node.refresh() || !node.isFocused || !node.isEditable || service.locked) return null
         DebugHooks.event("Clock entering $part")
         val text = value.toString().padStart(2, '0')
         if (!node.performAction(A.ACTION_SET_TEXT.id, Bundle().apply {
                 putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-            })) return false
-        return await { it.value(part) == value } != null
+            })) return null
+        return await { it.value(part) == value }
     }
 
     private suspend fun calendar(time: LocalDateTime, preview: Boolean): Boolean {
         val edit = Intent(AlarmClock.ACTION_SET_ALARM).setPackage(samsung)
         if (!apps.launch(edit)) return false
         DebugHooks.event("Clock editor requested")
-        val editor = await { it.field("alarm_datepicker") != null && it.value("Hour") != null } ?: return false
+        val editor = await(2850) { it.field("alarm_datepicker") != null && it.value("Hour") != null &&
+            it.value("Minute") != null && it.field("menu_done") != null } ?: return false
         DebugHooks.event("Clock editor visible")
         val period = if (time.hour >= 12) "PM" else "AM"
         val twelveHour = editor.screen.period() != null
         val hour = if (twelveHour) (time.hour + 11) % 12 + 1 else time.hour
-        if (!change("Hour", hour) || !change("Minute", time.minute)) return false
+        val adjusted = change(editor, "Hour", hour) ?: return false
+        val entered = change(adjusted, "Minute", time.minute) ?: return false
         if (twelveHour) {
-            val current = await { it.period() != null } ?: return false
+            val current = entered.takeIf { it.screen.period() != null } ?: await { it.period() != null } ?: return false
             if (current.screen.period() != period && !press(current, current.screen.elements.singleOrNull {
                     it.role == "Button" && it.label == period && it.clickable
                 })) return false
