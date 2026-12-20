@@ -42,6 +42,11 @@ object GoalCheck {
         val calculation = Arithmetic.parse(task)
         if (calculation != null && s.app == Arithmetic.PACKAGE && !calculation.verified(s))
             return calculation.advice(s)
+        val requested = themeRequest.matchEntire(task.trim())
+        if (requested != null && (s.app == "com.android.settings" || requested.groupValues[1].isNotBlank()) &&
+            requested.groupValues.drop(1).any(String::isNotEmpty) && verified(task, s) == null) {
+            return "Check Display. The requested theme and brightness have not all been verified. Respect locked controls."
+        }
         for (e in s.elements) {
             if (e.checked == null || !e.enabled) continue
             val label = e.label.substringBefore(" · ").lowercase().trim()

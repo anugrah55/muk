@@ -15,6 +15,8 @@ class GoalCheckTest {
     @Test fun noExtraModelCallWhenBothControlsProveSuccess() {
         assertNotNull(GoalCheck.verified(task,display("Dark selected",40f)))
         assertNull(GoalCheck.verified(task,display("Light selected",40f)))
+        assertNotNull(GoalCheck.unmet(task,display("Light selected",40f)))
+        assertNull(GoalCheck.unmet(task,display("Dark selected",40f)))
         assertNull(GoalCheck.verified(task,display("Dark selected",85f)))
         assertNull(GoalCheck.verified(task+" and change sound",display("Dark selected",40f)))
         assertNull(GoalCheck.verified(task,display("Dark selected",40f).copy(app="another.app")))

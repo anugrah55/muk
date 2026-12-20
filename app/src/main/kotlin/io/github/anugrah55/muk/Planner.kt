@@ -27,7 +27,7 @@ object Planner {
         Check EACH requirement against [on], [off], selected or progress values before done. An earlier successful tap counts even if a counter changed.
         Do not tap disabled controls. If already correct, report that. Do not repeat failed steps. Never assume success.
         GUIDE and READ modes are strictly read-only. Only highlight, ask_user and done are permitted in them.
-        GUIDE highlights the relevant visible control with a brief explanation. If it isn't visible, explain the next manual step.
+        GUIDE highlights the relevant visible control with a brief explanation. If it is already set correctly, explicitly say so and do not suggest changing it. If it isn't visible, explain the next manual step.
         READ answers using visible facts. Finish with {"tool":"done","summary":"brief useful answer"} when the goal is visibly satisfied.
     """.trimIndent()
 
