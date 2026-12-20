@@ -14,7 +14,7 @@ object SpeechProbe {
         val (read, write) = ParcelFileDescriptor.createPipe()
         val ready = CompletableDeferred<Unit>()
         val end = java.util.concurrent.atomic.AtomicLong(0L)
-        val warm = service.muk.brain.warm()
+        service.startWarmup()
         val producer = service.scope.launch(Dispatchers.IO) {
             runCatching {
                 withTimeoutOrNull(1500) { ready.await() }
@@ -38,7 +38,6 @@ object SpeechProbe {
         }
         fun finish() {
             producer.cancel()
-            warm?.cancel()
             runCatching { read.close() }
             runCatching { write.close() }
         }
@@ -52,11 +51,15 @@ object SpeechProbe {
                     " endpointAfterAudioMs=" + (time-stop))
                 finish()
                 if (match && stop > 0 && !service.locked) {
-                    service.begin(RunOptions(expected, eval = true, started = stop, spoken = true))
-                } else service.pill.idle()
+                    service.begin(RunOptions(heard, eval = true, started = stop, spoken = true))
+                } else {
+                    service.clearWarmup()
+                    service.pill.idle()
+                }
             },
             onError = {
                 finish()
+                service.clearWarmup()
                 Log.i("MukVoice", "fixture did not produce a phrase. " + it)
                 service.pill.idle()
             },

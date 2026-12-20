@@ -67,16 +67,7 @@ class MukService : AccessibilityService() {
         notification.show()
         val message = if (voice.onDevice) "On-device speech" else "System speech may send audio off this phone"
         pill.status("Listening", message)
-        warmConnection = muk.brain.warm()
-        fun prepare() {
-            if (preparing?.isActive == true) return
-            preparing = scope.launch {
-                val stamp = changes.value
-                val screen = observer.read()
-                if (screen.screen.app.isNotBlank() && stamp == changes.value) warmSnapshot = stamp to screen
-            }
-        }
-        prepare()
+        startWarmup()
         voice.capture(onPartial = { partial ->
             if (VoiceDecision.command(partial) == "stop") stop("speech")
             else {
@@ -94,7 +85,22 @@ class MukService : AccessibilityService() {
         })
     }
 
-    private fun clearWarmup() {
+    internal fun startWarmup() {
+        clearWarmup()
+        warmConnection = muk.brain.warm()
+        prepare()
+    }
+
+    private fun prepare() {
+        if (preparing?.isActive == true) return
+        preparing = scope.launch {
+            val stamp = changes.value
+            val screen = observer.read()
+            if (screen.screen.app.isNotBlank() && stamp == changes.value) warmSnapshot = stamp to screen
+        }
+    }
+
+    internal fun clearWarmup() {
         preparing?.cancel()
         warmConnection?.cancel()
         warmConnection = null
