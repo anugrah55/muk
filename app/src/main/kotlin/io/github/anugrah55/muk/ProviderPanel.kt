@@ -55,11 +55,24 @@ import java.util.UUID
     var agreed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf("") }
     Panel {
         Title(p.name.ifBlank { "New provider" } + if (saved) "  ·  Saved" else "")
         Detail(p.note.ifBlank { "Use an HTTPS chat completions endpoint with a free model. Your host may store, review or train on anything you send." })
         if (p.keyPage.isNotBlank()) TextButton({ context.openSettings(Intent.ACTION_VIEW, p.keyPage) }) {
             Text("Get a " + p.name + " key ↗")
+        }
+        if (saved) {
+            Detail("Requests today on this phone · " + context.muk.quota.today(p) +
+                if (p.id == "gemini") " (Pacific time)" else "")
+            OutlinedButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    testResult = context.muk.brain.test(p)
+                    busy = false
+                }
+            }) { Text(if (busy) "Working…" else "Test saved key & model") }
+            if (testResult.isNotBlank()) Detail(testResult)
         }
         if (!open) {
             Detail(p.model + "  ·  " + p.rpm + "/min  ·  " + p.rpd + "/day")
@@ -110,8 +123,8 @@ import java.util.UUID
     }
 }
 
-@Composable fun Field(value: String, label: String, modifier: Modifier = Modifier.fillMaxWidth(),
+@Composable fun Field(value: String, label: String, modifier: Modifier = Modifier,
                      numeric: Boolean = false, onValue: (String) -> Unit) {
-    OutlinedTextField(value, onValue, modifier, singleLine = true, label = { Text(label) },
+    OutlinedTextField(value, onValue, modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text))
 }
