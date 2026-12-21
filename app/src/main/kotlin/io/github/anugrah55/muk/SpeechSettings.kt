@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -67,6 +69,7 @@ import kotlinx.coroutines.launch
             if (Build.VERSION.SDK_INT >= 33)
                 TextButton({ check++ },enabled = !busy) { Text("Check installed languages") }
         }
+        SpeechPractice()
         val offered = (info.offered + info.pending).distinct().filter {
             it.startsWith("en-",true) && it !in info.installed
         }.sortedBy { when (it) { "en-IN" -> 0; "en-US" -> 1; "en-GB" -> 2; else -> 3 } }
@@ -90,5 +93,49 @@ import kotlinx.coroutines.launch
                 }) { Text("Download " + title(tag)) }
             }
         }
+    }
+}
+
+/** An offline mic test that never reaches the agent or writes the transcript to history. */
+@Composable private fun SpeechPractice() {
+    val service by MukService.connected.collectAsStateWithLifecycle()
+    val connected = service ?: return
+    var active by remember { mutableStateOf(false) }
+    var phrase by remember { mutableStateOf("") }
+    fun cancel() {
+        if (active) connected.voice.cancel()
+        active = false
+    }
+    LifecycleResumeEffect(connected) {
+        onPauseOrDispose {
+            cancel()
+            phrase = ""
+        }
+    }
+    LaunchedEffect(active) {
+        if (active) {
+            while (connected.voice.listening) kotlinx.coroutines.delay(200L)
+            active = false
+        }
+    }
+    Panel {
+        Title("Try a phrase")
+        Detail("Check the caption here. Nothing runs. Your voice stays on the phone.")
+        if (phrase.isNotEmpty()) Text(phrase)
+        OutlinedButton({
+            if (active) cancel()
+            else if (connected.running) phrase = "Finish the current task first."
+            else {
+                active = true
+                phrase = "Listening…"
+                connected.voice.capture(localOnly = true, practice = true,
+                    onPartial = { phrase = if (Guard.secretText(it)) "[private]" else it },
+                    onFinal = { text, _ ->
+                        phrase = if (Guard.secretText(text)) "[private]" else SpokenCommand.clean(text)
+                        active = false
+                    },
+                    onError = { phrase = it; active = false })
+            }
+        }) { Text(if (active) "Stop listening" else "Test microphone") }
     }
 }
