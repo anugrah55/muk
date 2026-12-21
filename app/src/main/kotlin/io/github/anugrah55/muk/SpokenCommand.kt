@@ -19,6 +19,29 @@ object SpokenCommand {
         return genre.replace(text,"lo-fi")
     }
 
+    enum class Route { RUN, EDIT, REPEAT, STOP }
+
+    /** Only an explicit choice to review transcripts opens the keyboard. A completed
+     * command goes straight into the same gated executor used for typed tasks. */
+    fun route(text: String, question: Boolean, confidence: Float?, review: Boolean, names: VoiceNames): Route {
+        if (VoiceDecision.command(text) == "stop") return Route.STOP
+        if (Guard.secretText(text)) return Route.RUN // immediate local handoff
+        if (review) return Route.EDIT
+        if (needsReview(text,question,null)) return Route.REPEAT
+        val local = FastPath.parse(text,names = names)
+        if (local?.tool == "whatsapp") return Route.RUN // user checks the real contact and draft at the gate
+        if (Regex("""(?i)^(?:please )?(?:send|message|text)\s+""").containsMatchIn(text) &&
+            !text.contains("email",true) && !text.contains("sms",true) &&
+            (MessageCommand.requested(text) || !names.empty && text.split(" ").size <= 6)) return Route.REPEAT
+        // Some engines supply a zero confidence score even for an exact, complete
+        // local launch. Avoid a second tap for these or for read-only questions.
+        if (confidence != null && confidence >= 0f && confidence < 0.5f &&
+            Guard.mode(text) == Mode.ACT && local == null && TaskSequence.split(text).size == 1 &&
+            !text.contains("brightness",true) && !text.contains(" mode",true) &&
+            Arithmetic.parse(text) == null) return Route.REPEAT
+        return Route.RUN
+    }
+
     fun needsReview(text: String, startedAsQuestion: Boolean, confidence: Float?): Boolean {
         if (Guard.secretText(text)) return false // The executor hands off without displaying or typing the secret.
         if (confidence != null && confidence >= 0f && confidence < 0.5f) return true

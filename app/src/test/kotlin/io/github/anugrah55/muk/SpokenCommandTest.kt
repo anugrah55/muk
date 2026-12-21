@@ -31,6 +31,21 @@ class SpokenCommandTest {
         }
     }
 
+    @Test fun clearPillSpeechDoesNotOpenTheComposer() {
+        val names = VoiceNames.parse("Sam = Sam Rao")
+        fun route(text: String, review: Boolean = false) = SpokenCommand.route(text,false,0f,review,names)
+        listOf("Open Calculator", "Set an alarm for 6:30 am tomorrow", "open display settings then go home",
+            "what is on my screen", "send hi to Sam","send hi to Sam on WhatsApp",
+            "Where do I turn off Instagram notifications?", "turn on dark mode").forEach {
+            assertEquals(it,SpokenCommand.Route.RUN,route(it))
+        }
+        assertEquals(SpokenCommand.Route.STOP,route("stop",true))
+        assertEquals(SpokenCommand.Route.EDIT,route("Open Calculator",true))
+        assertEquals(SpokenCommand.Route.REPEAT,route("Send item"))
+        assertEquals(SpokenCommand.Route.REPEAT,route("Set an alarm for 6:30 and tomorrow"))
+        assertEquals(SpokenCommand.Route.REPEAT,route("Set brightness"))
+    }
+
     @Test fun avoidsGuessingWhenTheBeginningOfAQuestionIsLost() {
         assertTrue(SpokenCommand.needsReview("I just brightness", false, null))
         assertTrue(SpokenCommand.needsReview("open settings", true, null))

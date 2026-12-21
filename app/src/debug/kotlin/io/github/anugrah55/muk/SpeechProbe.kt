@@ -33,7 +33,7 @@ object SpeechProbe {
     }
 
     fun run(service: MukService, expected: String, decisionOnly: Boolean, listenOnly: Boolean,
-            language: String?, hints: Boolean, segments: Boolean) {
+            language: String?, hints: Boolean, segments: Boolean, autoEnd: Boolean) {
         if (service.running || android.os.Build.VERSION.SDK_INT < 33 || !service.voice.onDevice) return
         val input = File(service.filesDir, "test-phrase.pcm")
         if (input.length() !in 4000..480000) return
@@ -76,7 +76,8 @@ object SpeechProbe {
                 val stop = end.get()
                 val match = Apps.normalize(heard) == Apps.normalize(expected)
                 val cleaned = if (decisionOnly) heard else SpokenCommand.clean(heard)
-                val review = !decisionOnly && SpokenCommand.needsReview(cleaned, question, service.voice.confidence)
+                val review = !decisionOnly && SpokenCommand.route(cleaned,question,service.voice.confidence,
+                    false,service.muk.library.names) != SpokenCommand.Route.RUN
                 fun equivalent(text: String) = Apps.normalize(text).replace("summarize", "summarise")
                 val equivalent = equivalent(cleaned) == equivalent(expected)
                 Log.i("MukVoice", "fixture match=$match finalAfterAudioMs=" + (now()-stop) +
@@ -113,7 +114,7 @@ object SpeechProbe {
             },
             localOnly = true, audio = read, decisionOnly = decisionOnly, ready = { ready.complete(Unit) },
             language = language?.takeIf { it in setOf("en-US","en-IN","en-GB") } ?: SpeechSupport.language(service),
-            useHints = hints, segmentedInput = segments && listenOnly,
+            useHints = hints, segmentedInput = segments && listenOnly || autoEnd,
             // The recognizer detected the endpoint. Stop supplying synthetic silence now,
             // just as a microphone source stops recording the utterance.
             endpoint = { if (!decisionOnly && !(listenOnly && segments) && end.get() > 0) producer.cancel() }

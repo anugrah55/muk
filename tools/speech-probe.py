@@ -17,7 +17,10 @@ parser.add_argument("--language", choices=["en-US", "en-IN", "en-GB"], default=N
 parser.add_argument("--listen-only", action="store_true", help="Measure recognition without starting any task or warm-up.")
 parser.add_argument("--no-hints", action="store_true", help="Omit on-device app and control hints.")
 parser.add_argument("--segments", action="store_true", help="Require complete offline segments in the recognition-only test.")
+parser.add_argument("--auto-end", action="store_true", help="Close the synthetic audio segment at Android’s detected endpoint.")
 args = parser.parse_args()
+if args.auto_end and (args.segments or args.decision):
+    parser.error("Choose a single speech mode.")
 package = "io.github.anugrah55.muk"
 with tempfile.TemporaryDirectory() as tmp:
     audio = Path(tmp) / "phrase.aiff"
@@ -30,5 +33,5 @@ run("adb", "shell", "am", "broadcast", "--user", "0", "-n", package + "/.EvalRec
     "--es", "encoded", base64.urlsafe_b64encode(args.task.encode()).decode(), "--ez", "speechFixture", "true",
     "--ez", "decisionOnly", str(args.decision).lower(),
     "--ez", "listenOnly", str(args.listen_only).lower(), "--ez", "hints", str(not args.no_hints).lower(),
-    "--ez", "segments", str(args.segments).lower(),
+    "--ez", "segments", str(args.segments).lower(), "--ez", "autoEnd", str(args.auto_end).lower(),
     *(["--es", "language", args.language] if args.language else []))

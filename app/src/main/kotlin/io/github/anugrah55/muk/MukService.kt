@@ -68,14 +68,15 @@ class MukService : AccessibilityService() {
     fun startPreferred() {
         if (muk.prefs.getBoolean("preferVoice", false)) listen() else pill.input()
     }
-    fun listen() {
+    fun listen(repeating: Boolean = false) {
         if (running || locked || !muk.prefs.getBoolean("ready", false)) return
         voice.silence()
         muk.prefs.edit().putBoolean("preferVoice", true).apply()
         notification.show()
         captionDraft = null
         val message = if (voice.onDevice) "On device · Tap words to edit" else "System speech may send audio off this phone"
-        pill.status("Listening", message)
+        if (repeating) pill.status("Say that again", "Please repeat the whole task")
+        else pill.status("Listening", message)
         startWarmup()
         var question = false
         voice.capture(onPartial = { partial ->
@@ -92,9 +93,22 @@ class MukService : AccessibilityService() {
             else {
                 val task = SpokenCommand.clean(text)
                 captionDraft = task.takeUnless(Guard::secretText)
-                if (captionDraft != null && (muk.prefs.getBoolean("reviewSpeech", false) ||
-                        SpokenCommand.needsReview(task, question, voice.confidence))) editSpeech()
-                else begin(RunOptions(task, started = end, spoken = true, finalDelayMs = (now()-end).coerceAtLeast(0)))
+                when (SpokenCommand.route(task, question, voice.confidence,
+                        muk.prefs.getBoolean("reviewSpeech",false), muk.library.names)) {
+                    SpokenCommand.Route.STOP -> stop("speech")
+                    SpokenCommand.Route.EDIT -> editSpeech()
+                    SpokenCommand.Route.RUN -> begin(RunOptions(task, started = end, spoken = true,
+                        finalDelayMs = (now()-end).coerceAtLeast(0)))
+                    SpokenCommand.Route.REPEAT -> {
+                        clearWarmup()
+                        captionDraft = null
+                        if (!repeating && voice.onDevice && !locked) listen(repeating = true)
+                        else {
+                            notification.hide()
+                            pill.status("Voice", "I’m unsure what you meant. Try saying the full task again.", true)
+                        }
+                    }
+                }
             }
         }, onError = {
             captionDraft = null
@@ -226,7 +240,7 @@ class MukService : AccessibilityService() {
                         "done", "confirmed" -> "Done"
                         "gate" -> "Stopped at confirmation"
                         else -> "Your turn"
-                    }, report.summary, true)
+                    }, report.summary + if (report.continuation != null) "\nOpen .muk to continue remaining steps." else "", true)
                     report.highlighted?.let(pill::keepGuideClear)
                     if (!report.options.eval && report.status in setOf("done","ask","handoff")) voice.speak(report.summary)
                 }
