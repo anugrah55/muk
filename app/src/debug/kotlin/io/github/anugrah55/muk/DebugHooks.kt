@@ -29,6 +29,11 @@ object DebugHooks {
     fun error(e: Exception) { Log.e("MukEval", e.javaClass.simpleName + " at " + e.stackTrace.firstOrNull()) }
     fun report(report: RunReport) {
         val tag = if (report.options.ticket.isNotEmpty()) " ticket=" + report.options.ticket else ""
+        report.parts.forEach { part ->
+            Log.i("MukTiming", "part=" + part.index + "/" + report.partCount + " state=" + part.status +
+                " durationMs=" + part.durationMs + " steps=" + part.steps + " requests=" + part.requests +
+                " replay=" + part.replayed + tag)
+        }
         report.steps.forEachIndexed { i, t ->
             Log.i("MukTiming", "step=$i tool=" + t.tool + " ok=" + t.ok + " actionMs=" + t.actionMs + " settleMs=" + t.settleMs + tag)
         }

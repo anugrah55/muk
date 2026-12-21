@@ -14,6 +14,28 @@ data class StepTiming(val tool: String, val actionMs: Long, val settleMs: Long, 
 class RunReport(val options: RunOptions) {
     val steps = mutableListOf<StepTiming>()
     val requests = mutableListOf<ModelTiming>()
+    val parts = mutableListOf<PartTiming>()
+    var partCount = 1
+    var planningRounds = 0
+    var continuation: String? = null
+    var goalVerified = false
+    fun include(part: RunReport, elapsedMs: Long) {
+        parts += PartTiming(parts.size+1, part.status, part.steps.size, part.requests.size, elapsedMs, part.replay)
+        if (firstAction == null) firstAction = part.firstAction
+        steps += part.steps
+        requests += part.requests
+        planningRounds += part.planningRounds
+        gates += part.gates
+        imageUnavailable = imageUnavailable || part.imageUnavailable
+        highlighted = part.highlighted
+        confirmationMs += part.confirmationMs
+        usedWarmScreen = usedWarmScreen || part.usedWarmScreen
+        observeMs += part.observeMs
+        reads += part.reads
+        replay = parts.size == partCount && parts.all { it.replayed }
+        memoryMiss = memoryMiss || part.memoryMiss
+        shortcut = if (parts.size == 1) part.shortcut else shortcut && part.shortcut
+    }
     var status = "running"
     var summary = ""
     var firstAction: Long? = null
@@ -34,7 +56,7 @@ class RunReport(val options: RunOptions) {
     val requestMs get() = requests.firstOrNull()?.let { (it.sentAt - options.started).coerceAtLeast(0) }
     fun finish(result: String, message: String) {
         status = result
-        summary = message + if (imageUnavailable && result == "done") " Image unavailable. Used screen text." else ""
+        summary = message + if (parts.isEmpty() && imageUnavailable && result == "done") " Image unavailable. Used screen text." else ""
         total = now() - options.started
     }
 }
@@ -63,10 +85,68 @@ class OnceOnly(task: String) {
 }
 
 class AgentLoop(private val service: MukService) {
-    suspend fun run(report: RunReport, caption: (String, String) -> Unit) =
-        Session(report, caption).execute()
+    suspend fun run(report: RunReport, caption: (String, String) -> Unit) {
+        val options = report.options
+        val goals = if (options.mode == Mode.ACT && !options.previewAlarm)
+            TaskSequence.split(options.task) else listOf(options.task)
+        if (goals.size == 1) return Session(report, caption).execute()
+        report.partCount = goals.size
+        if (goals.size > TaskSequence.MAX_STEPS) {
+            report.finish("ask","Please split this request into at most 25 parts.")
+            return
+        }
+        val outcomes = mutableListOf<String>()
+        for ((i,goal) in goals.withIndex()) {
+            coroutineContext.ensureActive()
+            val remaining = TaskSequence.MAX_STEPS - maxOf(report.steps.size, report.planningRounds)
+            if (remaining <= 0) {
+                report.finish("limit","Completed $i of " + goals.size + " parts. Reached the run limit.")
+                report.continuation = goals.drop(i).joinToString(" then ")
+                return
+            }
+            val part = RunReport(options.copy(task = goal, mode = Guard.mode(goal)))
+            if (i == 0) part.warmScreen = report.warmScreen
+            report.warmScreen = null
+            val label = (i+1).toString() + "/" + goals.size + " · "
+            val started = now()
+            try {
+                Session(part,{ state, detail -> caption(label + state, detail.ifBlank {
+                    if (Guard.personal(goal)) "Private task" else goal.take(80)
+                }) },remaining, afterNavigation = report.steps.lastOrNull()?.tool in Tools.navigation).execute()
+            } catch (e: CancellationException) {
+                if (part.status == "running") part.finish("cancelled","Stopped")
+                throw e
+            } catch (e: ModelFailure) {
+                part.finish("provider",e.explanation)
+            } finally {
+                report.include(part,now()-started)
+            }
+            val more = i < goals.lastIndex
+            val advanced = part.steps.any { it.ok && it.tool !in Tools.readOnly }
+            if (part.status == "done" && more && !advanced && part.options.mode == Mode.ACT &&
+                !part.goalVerified) {
+                report.finish("handoff",label + "I couldn’t verify this step. Check the screen before continuing.")
+                return
+            }
+            if (part.status != "done" || part.gates > 0) {
+                // No batch, model, saved-task or local continuation crosses a gate by itself.
+                report.finish(part.status,label + part.summary)
+                if (part.status == "confirmed" && more)
+                    report.continuation = goals.drop(i+1).joinToString(" then ")
+                else if (part.status in setOf("provider","limit","ask") && part.gates == 0 &&
+                    !advanced && part.steps.none { !it.ok })
+                    report.continuation = goals.drop(i).joinToString(" then ")
+                return
+            }
+            outcomes += part.summary
+        }
+        report.finish("done", "Completed " + goals.size + " parts.\n" +
+            outcomes.filter { it.isNotBlank() }.joinToString("\n").take(2400))
+    }
 
-    private inner class Session(val report: RunReport, val caption: (String, String) -> Unit) {
+    private inner class Session(val report: RunReport, val caption: (String, String) -> Unit,
+                                private val budget: Int = TaskSequence.MAX_STEPS,
+                                private val afterNavigation: Boolean = false) {
         private val o = report.options
         private val task = o.task
         private val history = mutableListOf<String>()
@@ -82,7 +162,7 @@ class AgentLoop(private val service: MukService) {
         private var requested = false
         private var noImage = false
         private var canAskForImage = false
-        private val running get() = report.status == "running" && report.steps.size < 25
+        private val running get() = report.status == "running" && report.steps.size < budget
 
         suspend fun execute() {
             if (Guard.secretText(task)) {
@@ -118,10 +198,43 @@ class AgentLoop(private val service: MukService) {
             }
         }
 
+        // A foreground package can arrive several frames before the actual controls.
+        // Wait on accessibility events only when the next step needs an unfinished page.
+        private suspend fun observationAfterLaunch(): Snapshot {
+            val deadline = now() + 1350L
+            var stamp = service.changes.value
+            var result = observe()
+            val events = Settle(service.changes)
+            while (!service.locked && now() < deadline) {
+                val s = result.screen
+                if (s.hasSecret || Guard.sensitiveApp(s.app)) break
+                val loading = when {
+                    s.app.isBlank() || s.elements.none { it.owner == s.app } -> true
+                    math != null && s.app == Arithmetic.PACKAGE -> math.remaining(s) == null
+                    o.mode == Mode.GUIDE -> Guide.waitingForSettings(task,s) ||
+                        task.contains("brightness",true) && s.app == "com.android.settings" &&
+                            GoalCheck.brightnessSlider(s) == null
+                    else -> s.app == "com.android.settings" && task.contains("brightness",true) &&
+                        s.activity.contains("Display",true) && GoalCheck.brightnessSlider(s) == null
+                }
+                coroutineContext.ensureActive()
+                val quiet = if (loading) 180L else 105L
+                val changed = events.changed(stamp,(deadline-now()).coerceIn(1L,quiet))
+                stamp = service.changes.value
+                result = observe()
+                // A launch may temporarily expose a stale copy of the destination
+                // while windows swap. Check identity AND layout across the quiet period.
+                if (!loading && !changed && stamp == service.changes.value &&
+                    result.screen.fingerprint == s.fingerprint) break
+            }
+            return result
+        }
+
         private suspend fun perform(local: Act?) {
             var rounds = 0
             var useDirect = !o.cloud
-            while (running && ++rounds <= 25) {
+            while (running && ++rounds <= budget) {
+                report.planningRounds = rounds
                 coroutineContext.ensureActive()
                 caption("Thinking", "Reading the screen")
                 if (service.locked) { report.finish("handoff", "Please unlock your phone."); return }
@@ -131,6 +244,8 @@ class AgentLoop(private val service: MukService) {
                 val base = when {
                     independent -> Snapshot(Screen("", "", emptyList(), 0, 0), emptyMap())
                     rounds == 1 && report.warmScreen != null -> report.warmScreen!!.also { report.usedWarmScreen = true }
+                    rounds == 1 && afterNavigation || report.steps.lastOrNull()?.tool in Tools.navigation ->
+                        observationAfterLaunch()
                     else -> observe()
                 }
                 report.warmScreen = null
@@ -228,12 +343,13 @@ class AgentLoop(private val service: MukService) {
                     history += "Image provider unavailable. Use visible elements only."
                 }
             }
-            if (report.status == "running") report.finish("limit", "Stopped after 25 steps. Please take over.")
+            if (report.status == "running") report.finish("limit", "Reached the run limit. Please take over.")
         }
 
         private fun finishVerified(screen: Screen): Boolean {
             val summary = GoalCheck.verified(task,screen) ?: return false
             recording.last = screen
+            report.goalVerified = true
             report.finish("done",summary)
             return true
         }
@@ -262,7 +378,7 @@ class AgentLoop(private val service: MukService) {
                     return true
                 }
                 if (count == report.steps.size || !report.steps.last().ok) return false
-                snapshot = observe()
+                snapshot = if (a.tool in Tools.navigation) observationAfterLaunch() else observe()
             }
             val end = snapshot.screen
             if (o.mode == Mode.ACT && finishVerified(end)) {

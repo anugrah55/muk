@@ -25,6 +25,11 @@ data class HistoryEntry(
                 if (r.reads > 0) appendLine("Planning screen reads · " + r.observeMs + " ms · " + r.reads + " reads")
                 if (r.replay) appendLine("Saved task")
                 if (r.shortcut) appendLine("Local shortcut")
+                r.parts.forEach { part ->
+                    appendLine("Part " + part.index + "/" + r.partCount + " · " + part.status +
+                        " · " + part.durationMs + " ms · " + part.steps + " actions · " + part.requests + " requests" +
+                        if (part.replayed) " · Saved task" else "")
+                }
                 r.requests.forEach { t ->
                     appendLine(t.provider + " · sent +" + (t.sentAt-r.options.started) + " ms · first token " +
                         (t.firstMs ?: "–") + " ms · model " + t.totalMs + " ms")

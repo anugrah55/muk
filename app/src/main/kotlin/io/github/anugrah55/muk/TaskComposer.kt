@@ -49,6 +49,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
         if (!report.options.eval) Panel {
             Eyebrow("Last result")
             Text(report.summary)
+            report.continuation?.let { rest ->
+                Text("Remaining steps · " + rest)
+                OutlinedButton({
+                    if (!service.running && !service.locked && report.continuation == rest) {
+                        report.continuation = null
+                        activity.moveTaskToBack(true)
+                        service.begin(RunOptions(rest),fromInput = true)
+                    }
+                }) { Text("Continue remaining steps") }
+            }
         }
     }
     Panel {

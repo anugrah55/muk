@@ -8,6 +8,15 @@ object Guide {
     )
     private const val SETTINGS = "com.android.settings"
 
+    fun waitingForSettings(task: String, s: Screen): Boolean {
+        if (s.app != SETTINGS || s.hasSecret) return false
+        val match = question.find(task.trim()) ?: return false
+        val name = match.groupValues[2].trim()
+        return (s.activity.contains("AppNotification",true) ||
+            s.elements.any { it.owner == SETTINGS && it.label.equals(name,true) }) &&
+            mainSwitch(s,name) == null
+    }
+
     private fun mainSwitch(s: Screen, app: String): Element? {
         if (s.app != SETTINGS || s.hasSecret ||
             s.elements.none { it.owner == SETTINGS && it.label.equals(app,true) }) return null
