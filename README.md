@@ -49,6 +49,12 @@ Tap the microphone once. Say a task, then wait for **Listening** before giving t
 
 For a spoken contact name that differs from a saved name, add a mapping under **WhatsApp nicknames**. Try a sample in **Speech language → Test microphone**. Check the recipient and message in the confirmation.
 
+### Restaurant menus · v0.1.1 source
+
+For supported English Zomato screens, try “Open Zomato and order [dish] from [restaurant]” or “Find [dish] from [restaurant] on Zomato”. The menu lookup reads current labels and prices on the phone. Zomato receives any searches entered in the app. A broad name can return several portions. In a hands-free session, say “first” or “second” within 45 seconds while still in the restaurant. This selects the dish for review. It never authorizes an order.
+
+The app requires confirmation before tapping **Add** for a verified item. Review any existing cart, options, delivery address, fees and payment yourself. Missing controls, other app layouts or similar names can interrupt the lookup. The v0.1.0 APK predates these safeguards. Avoid ordering tasks on that version.
+
 ### Stop and review
 
 Tap **Stop** on the pill or notification, or press **volume down** while running. Saying “stop” only works while the recognizer is listening. Stopping cancels the current network request and prevents the next action. It cannot undo an action already taken.

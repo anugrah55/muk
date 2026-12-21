@@ -150,6 +150,19 @@ Samsung’s forwarded Power saving screen is now checked against the Device Care
 
 The optional wake detector was tested off-device using three synthetic voices. Each enrolled three examples. Of the remaining clips, 12/12 variations of the original phrase and 4/6 alternate renderings matched. All 63 unrelated or similar-sounding clips were rejected. This is a small tuning set. Live microphone wake rate, battery cost and false activations in everyday background noise have not been established. The detector alone cannot approve anything.
 
+## Restaurant menu checks
+
+The v0.1.1 development build was tested on 22 December with a signed-in Zomato session. The restaurant already had a visible card and the cart already contained an item. These are separate checks outside the original suite. No model calls, cart edits, purchases or payments occurred.
+
+| Request | Result | Steps | First action (ms) | Total (ms) |
+| --- | --- | ---: | ---: | ---: |
+| Open the app and order a dish by its generic name from a named restaurant | Opened the correct restaurant, presented both matching portions with the listed prices and asked which one | 2 | 122 | 4,424 |
+| Request a specific portion using its full menu name | Evaluation stopped at the Add gate on the selected restaurant page | 0 | – | 272 |
+| Find a dessert inside the restaurant | Initial search field changed and typing failed | 2 | 1,020 | 6,536 |
+| Look up the dessert after the field and price checks were fixed | Found four pieces for ₹129 in the search results. The pill displayed the price and returned control | 2 | 938 | 3,088 |
+
+The visible cart still showed one item after the tests. The runs used typed requests. The spoken choice parser was unit tested. A restaurant that is offscreen, a menu requiring additional scrolling and live spoken selection remain unverified on this phone. Displayed item prices exclude any later fees or checkout adjustments.
+
 ## Reproduce safely
 
 Build and connect the debug variant as described in [the device guide](device.md). Prepare the starting page and use a public phrase.
