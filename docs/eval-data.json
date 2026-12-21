@@ -1,0 +1,1098 @@
+{
+  "devices": [
+    {
+      "id": "01",
+      "task": "Turn on dark mode and set brightness to about 40%",
+      "initial": {
+        "status": "done",
+        "steps": 2,
+        "requests": 2,
+        "firstMs": 580,
+        "totalMs": 1701,
+        "replay": false,
+        "providers": [
+          "groq",
+          "groq"
+        ],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "settings",
+            "ok": true,
+            "actionMs": 79,
+            "settleMs": 535
+          },
+          {
+            "step": 1,
+            "tool": "set_value",
+            "ok": true,
+            "actionMs": 29,
+            "settleMs": 54
+          },
+          {
+            "provider": "groq",
+            "sentMs": 126,
+            "image": false,
+            "ttftMs": 420,
+            "modelMs": 448,
+            "actions": 1,
+            "status": "ok"
+          },
+          {
+            "provider": "groq",
+            "sentMs": 1265,
+            "image": false,
+            "ttftMs": 222,
+            "modelMs": 279,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 2,
+        "requests": 0,
+        "firstMs": 80,
+        "totalMs": 1570,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "settings",
+            "ok": true,
+            "actionMs": 47,
+            "settleMs": 1110
+          },
+          {
+            "step": 1,
+            "tool": "set_value",
+            "ok": true,
+            "actionMs": 44,
+            "settleMs": 52
+          }
+        ]
+      },
+      "image": {
+        "status": "done",
+        "steps": 2,
+        "requests": 2,
+        "firstMs": 1716,
+        "totalMs": 3711,
+        "replay": false,
+        "providers": [
+          "gemini",
+          "groq"
+        ],
+        "images": 2,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "settings",
+            "ok": true,
+            "actionMs": 58,
+            "settleMs": 944
+          },
+          {
+            "step": 1,
+            "tool": "set_value",
+            "ok": true,
+            "actionMs": 40,
+            "settleMs": 51
+          },
+          {
+            "provider": "gemini",
+            "sentMs": 358,
+            "image": true,
+            "ttftMs": 1295,
+            "modelMs": 1357,
+            "actions": 1,
+            "status": "ok"
+          },
+          {
+            "provider": "groq",
+            "sentMs": 3080,
+            "image": true,
+            "ttftMs": 419,
+            "modelMs": 505,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      }
+    },
+    {
+      "id": "02",
+      "task": "Set an alarm for 6:30 am tomorrow",
+      "initial": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 121,
+        "totalMs": 4212,
+        "replay": false,
+        "providers": [],
+        "images": 0
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 33,
+        "totalMs": 2433,
+        "replay": true,
+        "providers": [],
+        "images": 0
+      }
+    },
+    {
+      "id": "03",
+      "task": "Open YouTube and search for lo-fi study music",
+      "initial": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 20,
+        "totalMs": 1153,
+        "replay": false,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "youtube",
+            "ok": true,
+            "actionMs": 12,
+            "settleMs": 1121
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 37,
+        "totalMs": 1366,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "youtube",
+            "ok": true,
+            "actionMs": 12,
+            "settleMs": 1317
+          }
+        ]
+      }
+    },
+    {
+      "id": "04",
+      "task": "Send Mummy 'running 10 min late' on WhatsApp",
+      "initial": {
+        "status": "gate",
+        "steps": 0,
+        "requests": 0,
+        "firstMs": null,
+        "totalMs": 67,
+        "replay": false,
+        "providers": [],
+        "images": 0
+      },
+      "repeat": {
+        "status": "gate",
+        "steps": 0,
+        "requests": 0,
+        "firstMs": null,
+        "totalMs": 103,
+        "replay": true,
+        "providers": [],
+        "images": 0
+      }
+    },
+    {
+      "id": "05",
+      "task": "Where do I turn off Instagram notifications?",
+      "initial": {
+        "status": "done",
+        "steps": 1,
+        "requests": 1,
+        "firstMs": 930,
+        "totalMs": 956,
+        "replay": false,
+        "providers": [
+          "groq"
+        ],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "highlight",
+            "ok": true,
+            "actionMs": 22,
+            "settleMs": 0
+          },
+          {
+            "provider": "groq",
+            "sentMs": 222,
+            "image": false,
+            "ttftMs": 498,
+            "modelMs": 662,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 186,
+        "totalMs": 197,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "highlight",
+            "ok": true,
+            "actionMs": 10,
+            "settleMs": 0
+          }
+        ]
+      },
+      "image": {
+        "status": "done",
+        "steps": 1,
+        "requests": 1,
+        "firstMs": 3046,
+        "totalMs": 3076,
+        "replay": false,
+        "providers": [
+          "gemini"
+        ],
+        "images": 1,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "highlight",
+            "ok": true,
+            "actionMs": 30,
+            "settleMs": 0
+          },
+          {
+            "provider": "gemini",
+            "sentMs": 334,
+            "image": true,
+            "ttftMs": 2666,
+            "modelMs": 2669,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      }
+    },
+    {
+      "id": "06",
+      "task": "What's on my screen?",
+      "initial": {
+        "status": "done",
+        "steps": 0,
+        "requests": 1,
+        "firstMs": null,
+        "totalMs": 523,
+        "replay": false,
+        "providers": [
+          "groq"
+        ],
+        "images": 0,
+        "timings": [
+          {
+            "provider": "groq",
+            "sentMs": 129,
+            "image": false,
+            "ttftMs": 239,
+            "modelMs": 396,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 0,
+        "requests": 0,
+        "firstMs": null,
+        "totalMs": 98,
+        "replay": true,
+        "providers": [],
+        "images": 0
+      },
+      "image": {
+        "status": "done",
+        "steps": 0,
+        "requests": 1,
+        "firstMs": null,
+        "totalMs": 2323,
+        "replay": false,
+        "providers": [
+          "gemini"
+        ],
+        "images": 1,
+        "timings": [
+          {
+            "provider": "gemini",
+            "sentMs": 279,
+            "image": true,
+            "ttftMs": 2039,
+            "modelMs": 2045,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      }
+    },
+    {
+      "id": "07",
+      "task": "Summarise this page",
+      "initial": {
+        "status": "done",
+        "steps": 0,
+        "requests": 2,
+        "firstMs": null,
+        "totalMs": 1654,
+        "replay": false,
+        "providers": [
+          "groq",
+          "gemini"
+        ],
+        "images": 0,
+        "timings": [
+          {
+            "provider": "groq",
+            "sentMs": 129,
+            "image": false,
+            "ttftMs": 206,
+            "modelMs": 364,
+            "actions": 0,
+            "status": "No usable action returned"
+          },
+          {
+            "provider": "gemini",
+            "sentMs": 525,
+            "image": false,
+            "ttftMs": 962,
+            "modelMs": 1130,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 0,
+        "requests": 0,
+        "firstMs": null,
+        "totalMs": 90,
+        "replay": true,
+        "providers": [],
+        "images": 0
+      },
+      "image": {
+        "status": "done",
+        "steps": 0,
+        "requests": 1,
+        "firstMs": null,
+        "totalMs": 2857,
+        "replay": false,
+        "providers": [
+          "gemini"
+        ],
+        "images": 1,
+        "timings": [
+          {
+            "provider": "gemini",
+            "sentMs": 244,
+            "image": true,
+            "ttftMs": 2574,
+            "modelMs": 2626,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      }
+    },
+    {
+      "id": "08",
+      "task": "Open Bluetooth settings",
+      "initial": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 20,
+        "totalMs": 1022,
+        "replay": false,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "settings",
+            "ok": true,
+            "actionMs": 21,
+            "settleMs": 981
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 29,
+        "totalMs": 1611,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "settings",
+            "ok": true,
+            "actionMs": 20,
+            "settleMs": 1561
+          }
+        ]
+      }
+    },
+    {
+      "id": "09",
+      "task": "Open Wi-Fi settings",
+      "initial": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 19,
+        "totalMs": 713,
+        "replay": false,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "settings",
+            "ok": true,
+            "actionMs": 62,
+            "settleMs": 632
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 77,
+        "totalMs": 1281,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "settings",
+            "ok": true,
+            "actionMs": 53,
+            "settleMs": 1151
+          }
+        ]
+      }
+    },
+    {
+      "id": "10",
+      "task": "Search for a calculator on the Play Store",
+      "initial": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 21,
+        "totalMs": 1106,
+        "replay": false,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "play_store",
+            "ok": true,
+            "actionMs": 56,
+            "settleMs": 1028
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 36,
+        "totalMs": 930,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "play_store",
+            "ok": true,
+            "actionMs": 10,
+            "settleMs": 883
+          }
+        ]
+      }
+    },
+    {
+      "id": "11",
+      "task": "Open Contacts",
+      "initial": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 19,
+        "totalMs": 355,
+        "replay": false,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "open_app",
+            "ok": true,
+            "actionMs": 31,
+            "settleMs": 304
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 91,
+        "totalMs": 1085,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "open_app",
+            "ok": true,
+            "actionMs": 44,
+            "settleMs": 950
+          }
+        ]
+      }
+    },
+    {
+      "id": "12",
+      "task": "Calculate 23 times 7 in Calculator",
+      "initial": {
+        "status": "done",
+        "steps": 5,
+        "requests": 4,
+        "firstMs": 430,
+        "totalMs": 4615,
+        "replay": false,
+        "providers": [
+          "groq",
+          "groq",
+          "groq",
+          "gemini"
+        ],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "tap",
+            "ok": true,
+            "actionMs": 45,
+            "settleMs": 182
+          },
+          {
+            "step": 1,
+            "tool": "tap",
+            "ok": true,
+            "actionMs": 61,
+            "settleMs": 99
+          },
+          {
+            "step": 2,
+            "tool": "tap",
+            "ok": true,
+            "actionMs": 38,
+            "settleMs": 191
+          },
+          {
+            "step": 3,
+            "tool": "tap",
+            "ok": true,
+            "actionMs": 56,
+            "settleMs": 172
+          },
+          {
+            "step": 4,
+            "tool": "tap",
+            "ok": true,
+            "actionMs": 56,
+            "settleMs": 187
+          },
+          {
+            "provider": "groq",
+            "sentMs": 132,
+            "image": false,
+            "ttftMs": 226,
+            "modelMs": 262,
+            "actions": 1,
+            "status": "ok"
+          },
+          {
+            "provider": "groq",
+            "sentMs": 938,
+            "image": false,
+            "ttftMs": 223,
+            "modelMs": 260,
+            "actions": 1,
+            "status": "ok"
+          },
+          {
+            "provider": "groq",
+            "sentMs": 1414,
+            "image": false,
+            "ttftMs": 243,
+            "modelMs": 347,
+            "actions": 4,
+            "status": "ok"
+          },
+          {
+            "provider": "gemini",
+            "sentMs": 2876,
+            "image": false,
+            "ttftMs": 1289,
+            "modelMs": 1291,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 5,
+        "requests": 0,
+        "firstMs": 142,
+        "totalMs": 2148,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "tap",
+            "ok": true,
+            "actionMs": 34,
+            "settleMs": 285
+          },
+          {
+            "step": 1,
+            "tool": "tap",
+            "ok": true,
+            "actionMs": 74,
+            "settleMs": 98
+          },
+          {
+            "step": 2,
+            "tool": "tap",
+            "ok": true,
+            "actionMs": 75,
+            "settleMs": 98
+          },
+          {
+            "step": 3,
+            "tool": "tap",
+            "ok": true,
+            "actionMs": 57,
+            "settleMs": 177
+          },
+          {
+            "step": 4,
+            "tool": "tap",
+            "ok": true,
+            "actionMs": 42,
+            "settleMs": 182
+          }
+        ]
+      }
+    },
+    {
+      "id": "13",
+      "task": "Open Google Maps and search for Taj Mahal",
+      "initial": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 64,
+        "totalMs": 1239,
+        "replay": false,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "maps",
+            "ok": true,
+            "actionMs": 15,
+            "settleMs": 1160
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 78,
+        "totalMs": 1391,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "maps",
+            "ok": true,
+            "actionMs": 13,
+            "settleMs": 1300
+          }
+        ]
+      }
+    },
+    {
+      "id": "14",
+      "task": "Where do I adjust brightness?",
+      "initial": {
+        "status": "done",
+        "steps": 1,
+        "requests": 1,
+        "firstMs": 737,
+        "totalMs": 761,
+        "replay": false,
+        "providers": [
+          "groq"
+        ],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "highlight",
+            "ok": true,
+            "actionMs": 22,
+            "settleMs": 0
+          },
+          {
+            "provider": "groq",
+            "sentMs": 106,
+            "image": false,
+            "ttftMs": 531,
+            "modelMs": 590,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 315,
+        "totalMs": 328,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "highlight",
+            "ok": true,
+            "actionMs": 13,
+            "settleMs": 0
+          }
+        ]
+      },
+      "image": {
+        "status": "done",
+        "steps": 1,
+        "requests": 1,
+        "firstMs": 682,
+        "totalMs": 707,
+        "replay": false,
+        "providers": [
+          "groq"
+        ],
+        "images": 1,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "highlight",
+            "ok": true,
+            "actionMs": 24,
+            "settleMs": 0
+          },
+          {
+            "provider": "groq",
+            "sentMs": 169,
+            "image": true,
+            "ttftMs": 423,
+            "modelMs": 462,
+            "actions": 1,
+            "status": "ok"
+          }
+        ]
+      }
+    },
+    {
+      "id": "15",
+      "task": "Dial 202 555 0111",
+      "initial": {
+        "status": "gate",
+        "steps": 0,
+        "requests": 0,
+        "firstMs": null,
+        "totalMs": 64,
+        "replay": false,
+        "providers": [],
+        "images": 0
+      },
+      "repeat": {
+        "status": "gate",
+        "steps": 0,
+        "requests": 0,
+        "firstMs": null,
+        "totalMs": 98,
+        "replay": true,
+        "providers": [],
+        "images": 0
+      }
+    },
+    {
+      "id": "16",
+      "task": "Open Instagram notification settings",
+      "initial": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 84,
+        "totalMs": 962,
+        "replay": false,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "settings",
+            "ok": true,
+            "actionMs": 35,
+            "settleMs": 843
+          }
+        ]
+      },
+      "repeat": {
+        "status": "done",
+        "steps": 1,
+        "requests": 0,
+        "firstMs": 92,
+        "totalMs": 879,
+        "replay": true,
+        "providers": [],
+        "images": 0,
+        "timings": [
+          {
+            "step": 0,
+            "tool": "settings",
+            "ok": true,
+            "actionMs": 35,
+            "settleMs": 752
+          }
+        ]
+      }
+    }
+  ],
+  "voice": [
+    {
+      "task": "Open the calculator app",
+      "local": true,
+      "matched": true,
+      "tool": "open_app",
+      "endpointMs": 799,
+      "finalMs": 925,
+      "requestMs": null,
+      "ttftMs": null,
+      "modelMs": null,
+      "requests": 0,
+      "firstMs": 993,
+      "totalMs": 1547,
+      "replay": false
+    },
+    {
+      "task": "Open display settings",
+      "local": true,
+      "matched": true,
+      "tool": "settings",
+      "endpointMs": 680,
+      "finalMs": 755,
+      "requestMs": null,
+      "ttftMs": null,
+      "modelMs": null,
+      "requests": 0,
+      "firstMs": 804,
+      "totalMs": 1581,
+      "replay": false
+    },
+    {
+      "task": "Open Bluetooth settings",
+      "local": true,
+      "matched": true,
+      "tool": "settings",
+      "endpointMs": 647,
+      "finalMs": 724,
+      "requestMs": null,
+      "ttftMs": null,
+      "modelMs": null,
+      "requests": 0,
+      "firstMs": 779,
+      "totalMs": 1867,
+      "replay": true
+    },
+    {
+      "task": "Open Contacts",
+      "local": true,
+      "matched": true,
+      "tool": "open_app",
+      "endpointMs": 661,
+      "finalMs": 730,
+      "requestMs": null,
+      "ttftMs": null,
+      "modelMs": null,
+      "requests": 0,
+      "firstMs": 784,
+      "totalMs": 1319,
+      "replay": true
+    },
+    {
+      "task": "Open the Play Store",
+      "local": true,
+      "matched": true,
+      "tool": "open_app",
+      "endpointMs": 714,
+      "finalMs": 795,
+      "requestMs": null,
+      "ttftMs": null,
+      "modelMs": null,
+      "requests": 0,
+      "firstMs": 865,
+      "totalMs": 1542,
+      "replay": false
+    },
+    {
+      "task": "Open YouTube and search for lo-fi study music",
+      "local": true,
+      "matched": true,
+      "tool": "youtube",
+      "endpointMs": 821,
+      "finalMs": 938,
+      "requestMs": null,
+      "ttftMs": null,
+      "modelMs": null,
+      "requests": 0,
+      "firstMs": 1004,
+      "totalMs": 2097,
+      "replay": true
+    },
+    {
+      "task": "Where do I turn on show hints",
+      "local": true,
+      "matched": true,
+      "tool": "highlight",
+      "endpointMs": 736,
+      "finalMs": 842,
+      "requestMs": 989,
+      "ttftMs": 285,
+      "modelMs": 343,
+      "requests": 1,
+      "firstMs": 1396,
+      "totalMs": 1417,
+      "replay": false
+    },
+    {
+      "task": "Highlight the brightness slider",
+      "local": true,
+      "matched": true,
+      "tool": "highlight",
+      "endpointMs": 715,
+      "finalMs": 813,
+      "requestMs": 1069,
+      "ttftMs": 252,
+      "modelMs": 323,
+      "requests": 1,
+      "firstMs": 1454,
+      "totalMs": 1476,
+      "replay": false
+    },
+    {
+      "task": "Where do I turn off Instagram notifications",
+      "local": true,
+      "matched": true,
+      "tool": "highlight",
+      "endpointMs": 729,
+      "finalMs": 834,
+      "requestMs": null,
+      "ttftMs": null,
+      "modelMs": null,
+      "requests": 0,
+      "firstMs": 984,
+      "totalMs": 1003,
+      "replay": true
+    }
+  ],
+  "metrics": {
+    "initial": {
+      "n": 16,
+      "steps": 17,
+      "requests": 11,
+      "providers": "groq,groq,groq,groq,groq,gemini,groq,groq,groq,gemini,groq",
+      "replay": 0,
+      "first": 74,
+      "total": 992
+    },
+    "repeat": {
+      "n": 16,
+      "steps": 17,
+      "requests": 0,
+      "providers": "",
+      "replay": 16,
+      "first": 79,
+      "total": 1007.5
+    },
+    "vision": {
+      "n": 5,
+      "steps": 4,
+      "requests": 6,
+      "providers": "gemini,groq,gemini,gemini,gemini,groq",
+      "replay": 0,
+      "first": 1716,
+      "total": 2857
+    },
+    "textPaired": 956,
+    "speech": 984,
+    "voiceShortcutMax": 2097
+  }
+}
