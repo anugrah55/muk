@@ -37,11 +37,28 @@ object Guide {
             else Act("done","summary" to path)
     }
 
+    private val brightness = Regex("""(?i)^(?:(?:where|how) (?:do|can|should) i (?:adjust|set|change|find)|where is|highlight|show me) (?:the |my )?(?:screen )?brightness(?: slider)?[?!.]?$""")
+
+    fun direct(task: String, s: Screen): Act? {
+        if (s.hasSecret) return null
+        if (brightness.matches(task.trim())) {
+            val slider = GoalCheck.brightnessSlider(s) ?: return null
+            val note = if (slider.enabled) "Drag this brightness slider left to dim the screen or right to brighten it."
+                else "This brightness slider is currently locked."
+            return Act("highlight","id" to slider.id,"note" to note)
+        }
+        return notification(task, s)
+    }
+
     fun verify(task: String, s: Screen, proposed: Act): Act {
         if (proposed.tool !in setOf("highlight","done","ask_user")) return proposed
-        val m = question.find(task.trim()) ?: return proposed
+        return notification(task, s) ?: directions(task, s) ?: proposed
+    }
+
+    private fun notification(task: String, s: Screen): Act? {
+        val m = question.find(task.trim()) ?: return null
         val app = m.groupValues[2].trim()
-        val toggle = mainSwitch(s,app) ?: return directions(task,s) ?: proposed
+        val toggle = mainSwitch(s,app) ?: return null
         val desired = m.groupValues[1].lowercase()
         val state = if (toggle.checked == true) "on" else "off"
         val note = when {

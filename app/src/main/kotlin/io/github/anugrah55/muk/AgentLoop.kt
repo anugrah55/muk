@@ -114,6 +114,7 @@ class AgentLoop(private val service: MukService) {
 
         private suspend fun perform(local: Act?) {
             var rounds = 0
+            var useDirect = !o.cloud
             while (running && ++rounds <= 25) {
                 coroutineContext.ensureActive()
                 caption("Thinking", "Reading the screen")
@@ -164,6 +165,27 @@ class AgentLoop(private val service: MukService) {
                     return
                 }
                 if (o.mode == Mode.ACT && finishVerified(s)) return
+                // A verified next key, slider, or guide needs no remote decision. It still
+                // enters step(), which checks consent, cancellation and the live target.
+                if (useDirect && !report.memoryMiss) {
+                    val direct = when {
+                        o.mode == Mode.GUIDE -> Guide.direct(task, s)
+                        o.mode != Mode.ACT -> null
+                        math != null && s.app == Arithmetic.PACKAGE -> math.remaining(s)?.firstOrNull()
+                            ?.let { Act("tap","id" to it.id) }
+                            ?: Act("ask_user","question" to "Please start with a blank Calculator. I left the current entry alone.")
+                        math != null && rounds == 1 && task.contains("calculator",true) ->
+                            Act("open_app","name" to "Calculator")
+                        else -> GoalCheck.direct(task, s, mayNavigate = rounds == 1)
+                    }
+                    if (direct != null) {
+                        val previousSteps = report.steps.size
+                        step(direct, base)
+                        if (!running) break
+                        useDirect = report.steps.size > previousSteps && report.steps.last().ok
+                        continue
+                    }
+                }
                 val wanted = !noImage && ImagePolicy.wants(o.vision, s.poor, requested)
                 requested = false
                 val picture = if (wanted) {

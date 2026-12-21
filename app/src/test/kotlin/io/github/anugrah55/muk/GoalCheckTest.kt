@@ -12,6 +12,27 @@ class GoalCheckTest {
             progress=Range(0f,200f,percent*2f),owner=pkg)
     ),1080,2340)
 
+    @Test fun onlyExactDisplayRequestsChooseValidatedLocalControls() {
+        val s = display("Dark selected", 85f)
+        val initial = s.copy(app="com.example",activity="")
+        assertEquals(Act("settings","page" to "display"), GoalCheck.direct(task,initial,true))
+        assertNull(GoalCheck.direct(task,initial,false))
+        assertEquals(Act("set_value","id" to 5,"value" to 40), GoalCheck.direct(task,s,false))
+        assertNull(GoalCheck.direct(task,display("Dark selected",42f),false))
+        assertNull(GoalCheck.direct(task+" and text someone",s,true))
+        assertNull(GoalCheck.direct("Set brightness to 150%",s,true))
+        assertNull(GoalCheck.direct("Where do I adjust brightness?",s,true))
+        assertNull(GoalCheck.direct(task,s.copy(privateWindow=true),true))
+        assertNull(GoalCheck.direct(task,s.copy(elements=s.elements+s.elements.last()),false))
+        assertNull(GoalCheck.direct(task,s.copy(elements=s.elements.map { it.copy(owner="other") }),false))
+        assertNull(GoalCheck.direct(task,s.copy(elements=s.elements.map { it.copy(enabled=false) }),false))
+        assertNull(GoalCheck.direct(task,display("Dark selected",Float.NaN),false))
+        val theme = s.elements.first().copy(clickable=true, label="Dark not selected")
+        assertEquals("ask_user",GoalCheck.direct(task,s.copy(elements=listOf(theme)),false)?.tool)
+        val enabled = s.copy(elements=listOf(theme.copy(enabled=true)))
+        assertEquals(Act("tap","id" to 2), GoalCheck.direct(task,enabled,false))
+    }
+
     @Test fun noExtraModelCallWhenBothControlsProveSuccess() {
         assertNotNull(GoalCheck.verified(task,display("Dark selected",40f)))
         assertNull(GoalCheck.verified(task,display("Light selected",40f)))

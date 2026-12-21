@@ -12,6 +12,20 @@ class GuideTest {
     private val screen = Screen(pkg, "AppNotificationSettings", listOf(title, toggle),100,200)
     private val wrongAdvice = Act("highlight","id" to 1,"note" to "Tap it to disable notifications.")
 
+    @Test fun localGuideNeedsTheCorrectSettingsControl() {
+        assertEquals(7,Guide.direct(task,screen)?.id)
+        assertTrue(Guide.direct(task,screen)!!["note"].contains("already off"))
+        assertNull(Guide.direct(task,screen.copy(app="untrusted")))
+        val brightness = "Where do I adjust brightness?"
+        val slider = toggle.copy(viewId="brightness_seekbar",progress=Range(0f,100f,47f))
+        val page = screen.copy(activity="Display",elements=listOf(slider))
+        assertEquals("highlight", Guide.direct(brightness,page)?.tool)
+        assertNull(Guide.direct(brightness,screen))
+        assertNull(Guide.direct(brightness,page.copy(privateWindow=true)))
+        assertNull(Guide.direct(brightness,page.copy(elements=listOf(slider,slider))))
+        assertNull(Guide.direct("Where do I adjust brightness and volume?",page))
+    }
+
     @Test fun correctsMisleadingAdviceAboutAnAlreadyDisabledSwitch() {
         assertNull(Guide.directions(task,screen))
         val fixed = Guide.verify(task,screen,wrongAdvice)

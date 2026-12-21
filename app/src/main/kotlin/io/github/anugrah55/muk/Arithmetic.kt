@@ -4,7 +4,7 @@ import java.math.BigDecimal
 import java.util.Locale
 
 /** Independent feedback for ordinary binary calculations on Samsung's English keypad.
- * The model still chooses actions. A plausible answer is insufficient evidence that it entered them.
+ * The keypad sequence and result field are verified for both local and model actions.
  */
 data class Arithmetic(val expression: String, val answer: String) {
     companion object {

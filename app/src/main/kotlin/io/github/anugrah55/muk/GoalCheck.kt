@@ -8,6 +8,48 @@ object GoalCheck {
 
     private val themeRequest = Regex("""(?i)^(?:(?:please )?(?:open settings and )?(?:turn on|enable|switch to) (?:the )?(dark|light) mode(?: and )?)?(?:(?:set|change|adjust) (?:the )?(?:screen )?brightness(?: to)?(?: about| around| roughly)? (\d{1,3})\s*(?:%|percent))?[.!]?$""")
 
+    private const val SETTINGS = "com.android.settings"
+
+    private fun selected(s: Screen, theme: String) = s.elements.any { it.owner == SETTINGS &&
+        (it.label.equals("$theme selected", true) || it.label.equals(theme, true) && it.checked == true) }
+
+    fun brightnessSlider(s: Screen): Element? {
+        if (s.app != SETTINGS || s.hasSecret) return null
+        return s.elements.singleOrNull { it.owner == SETTINGS && it.progress != null &&
+            it.viewId.substringAfterLast('/') in setOf("brightness_seekbar", "brightness_slider") }
+    }
+
+    private fun percent(slider: Element): Float? {
+        val r = slider.progress ?: return null
+        if (r.max <= r.min) return null
+        return (100f * (r.current - r.min) / (r.max - r.min)).takeIf { it in 0f..100f }
+    }
+
+    /** Only a literal target and a uniquely identified Settings control qualify. Never
+     * guess a slider position, turn off a lock, or jump to another page repeatedly. */
+    fun direct(task: String, s: Screen, mayNavigate: Boolean): Act? {
+        if (s.hasSecret || Guard.sensitiveApp(s.app)) return null
+        val m = themeRequest.matchEntire(task.trim()) ?: return null
+        val theme = m.groupValues[1]
+        val target = m.groupValues[2].toIntOrNull()
+        if (target != null && target !in 0..100 || target == null && theme.isBlank()) return null
+        val slider = brightnessSlider(s)
+        if (s.app != SETTINGS || !s.activity.contains("display",true) && slider == null) {
+            return if (mayNavigate) Act("settings","page" to "display") else null
+        }
+        if (theme.isNotBlank() && !selected(s,theme)) {
+            val choice = s.elements.singleOrNull { it.owner == SETTINGS && it.clickable &&
+                (it.label.equals("$theme not selected",true) ||
+                    it.label.equals(theme,true) && it.checked == false) } ?: return null
+            if (!choice.enabled) return Act("ask_user","question" to
+                "Android has locked the $theme mode control. Please check Display and Power saving.")
+            return Act("tap","id" to choice.id)
+        }
+        if (target == null || slider == null || !slider.enabled) return null
+        val actual = percent(slider) ?: return null
+        return if (abs(actual-target) > 3) Act("set_value","id" to slider.id,"value" to target) else null
+    }
+
     /** A positive check only covers complete, single-purpose requests. No model affirmation required. */
     fun verified(task: String, s: Screen): String? {
         if (s.hasSecret) return null
@@ -21,18 +63,13 @@ object GoalCheck {
         val percent = m.groupValues[2].toIntOrNull()
         val evidence = mutableListOf<String>()
         if (theme.isNotBlank()) {
-            val selected = s.elements.any { it.owner == s.app &&
-                (it.label.equals("$theme selected",true) ||
-                    it.label.equals(theme,true) && it.checked == true) }
-            if (!selected) return null
+            if (!selected(s, theme)) return null
             evidence += theme.replaceFirstChar { it.titlecase() } + " mode is selected."
         }
         if (percent != null) {
-            val slider = s.elements.singleOrNull { it.owner == s.app && it.progress != null &&
-                it.viewId.contains("brightness",true) }?.progress ?: return null
-            if (slider.max <= slider.min || percent !in 0..100) return null
-            val actual = 100f * (slider.current - slider.min) / (slider.max - slider.min)
-            if (!actual.isFinite() || abs(actual-percent) > 3) return null
+            val slider = brightnessSlider(s) ?: return null
+            val actual = percent(slider) ?: return null
+            if (percent !in 0..100 || abs(actual - percent) > 3) return null
             evidence += "Brightness is about " + kotlin.math.round(actual).toInt() + "%."
         }
         return evidence.joinToString(" ").takeIf { it.isNotBlank() }
