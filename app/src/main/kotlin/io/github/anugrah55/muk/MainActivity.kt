@@ -82,7 +82,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
     fun back() {
         page = when (page) {
             in 1..3 -> page - 1
-            5,7,8,9,10,11 -> parent
+            5,7,8,9,10,11,12 -> parent
             else -> 4
         }
     }
@@ -157,6 +157,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                     }
                     4 -> {
                         TaskComposer(service)
+                        if (offline) Destination("Hey Muk") { open(12) }
                         if (service == null) WideButton("Open Accessibility") { context.openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
                         Panel {
                             Destination("Saved tasks") { open(7) }
@@ -168,6 +169,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                     }
                     6 -> {
                         Hero("Preferences", "Settings", "")
+                        if (offline) Destination("Hey Muk") { open(12) }
                         Panel {
                             Destination("Providers & keys") { open(5) }
                             Destination("Custom instructions") { open(9) }
@@ -202,6 +204,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                     9 -> Instructions()
                     10 -> SpeechSettings()
                     11 -> NicknamePanel()
+                    12 -> WakeSettings()
                 }
                 Spacer(Modifier.height(16.dp))
             }

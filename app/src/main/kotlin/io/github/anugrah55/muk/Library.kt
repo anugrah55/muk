@@ -79,6 +79,16 @@ class Library(private val vault: Vault) {
         loadedNames = true
     }
 
+    private val wakeId = "wake-features-1"
+    fun hasWake() = vault.contains(wakeId)
+    suspend fun wake(): WakeMatcher? = work {
+        vault.read(wakeId)?.let { WakeMatcher.read(android.util.Base64.decode(it,android.util.Base64.NO_WRAP)) }
+    }
+    suspend fun saveWake(model: WakeMatcher) = work {
+        vault.put(wakeId,android.util.Base64.encodeToString(model.bytes(),android.util.Base64.NO_WRAP))
+    }
+    suspend fun forgetWake() = work { vault.remove(wakeId) }
+
     suspend fun preferences() = work { vault.read("instructions").orEmpty() }
     suspend fun instruct(value: String) = work {
         require(value.length <= 1200 && !Guard.secretText(value))

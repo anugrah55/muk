@@ -77,13 +77,24 @@ class MukService : AccessibilityService() {
     fun startPreferred() {
         if (muk.prefs.getBoolean("preferVoice", false)) listen() else pill.input()
     }
-    fun listen() {
+    fun listen(fromWake: Boolean = false) {
         if (running || locked || consent.waiting || !muk.prefs.getBoolean("ready", false)) return
+        if (fromWake && !voice.onDevice) return
         session.start(voice.onDevice, muk.prefs.getBoolean("handsFree", true))
         voice.silence()
         muk.prefs.edit().putBoolean("preferVoice", true).apply()
         notification.show()
-        captureTask()
+        val reader = WakeService.pauseReader()
+        if (reader == null) captureTask(localStart = fromWake)
+        else {
+            pill.status("Getting ready", "Switching to voice")
+            rearm = scope.launch {
+                yield()
+                reader.join()
+                rearm = null
+                if (locked) stop("lock") else captureTask()
+            }
+        }
     }
 
     fun endHandsFree() {
@@ -125,7 +136,7 @@ class MukService : AccessibilityService() {
         }
     }
 
-    private fun captureTask(repeating: Boolean = false, followUp: Boolean = false) {
+    private fun captureTask(repeating: Boolean = false, followUp: Boolean = false, localStart: Boolean = false) {
         captionDraft = null
         val message = when {
             !voice.onDevice -> "System speech may send audio off this phone"
@@ -189,7 +200,7 @@ class MukService : AccessibilityService() {
                     }
                 }
             }
-        }, onError = ::failed, onQuiet = quiet, localOnly = followUp || session.active,
+        }, onError = ::failed, onQuiet = quiet, localOnly = localStart || followUp || session.active,
             beginning = ::warm, ready = {
                 if (followUp && !repeating) {
                     DebugHooks.voice("follow-up ready")
@@ -384,7 +395,10 @@ class MukService : AccessibilityService() {
 
     override fun onInterrupt() = stop("interrupt")
     private fun shutdown() {
-        if (connected.value === this) connected.value = null
+        if (connected.value === this) {
+            connected.value = null
+            WakeService.disable(this)
+        }
         endSession()
         scope.cancel()
         clearWarmup()

@@ -34,6 +34,7 @@ class Pill(private val service: MukService) {
     }
     private var attached = false
     private var editing = false
+    val editingTask get() = attached && (editing || shown == "reading")
     private var positionSaved = false
     private var idleTimer: Job? = null
     private var title: TextView? = null

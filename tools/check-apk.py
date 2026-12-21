@@ -29,6 +29,7 @@ for value in [
 require("application-debuggable" not in meta, "debuggable application")
 expected = {
     "android.permission.INTERNET", "android.permission.RECORD_AUDIO",
+    "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MICROPHONE",
     "android.permission.READ_CONTACTS", "android.permission.POST_NOTIFICATIONS",
     "com.android.alarm.permission.SET_ALARM",
     package + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
@@ -36,7 +37,7 @@ expected = {
 require(set(re.findall(r"uses-permission: name='([^']+)'", meta)) == expected, "permission list changed")
 for name in ("allowBackup", "usesCleartextTraffic"):
     require(re.search(r"android:" + name + r"\([^)]+\)=\(type 0x12\)0x0\b", manifest), name)
-for name in ("MukService", "StopReceiver", "AssistActivity", "MukTile"):
+for name in ("MukService", "WakeService", "StopReceiver", "AssistActivity", "MukTile"):
     require(f'"{package}.{name}"' in manifest, name)
 for value in ("BIND_ACCESSIBILITY_SERVICE", "BIND_QUICK_SETTINGS_TILE", "android.intent.action.ASSIST"):
     require(value in manifest, value)
