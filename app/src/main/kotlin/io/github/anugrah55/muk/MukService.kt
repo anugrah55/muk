@@ -72,10 +72,12 @@ class MukService : AccessibilityService() {
         val message = if (voice.onDevice) "On device · Tap words to edit" else "System speech may send audio off this phone"
         pill.status("Listening", message)
         startWarmup()
+        var question = false
         voice.capture(onPartial = { partial ->
             if (VoiceDecision.command(partial) == "stop") stop("speech")
             else {
-                captionDraft = partial.takeUnless(Guard::secretText)
+                if (Guard.mode(partial) != Mode.ACT) question = true
+                captionDraft = SpokenCommand.clean(partial).takeUnless(Guard::secretText)
                 pill.status("Listening", captionDraft ?: "[private]")
                 if (warmSnapshot?.first != changes.value) prepare()
             }
@@ -83,9 +85,11 @@ class MukService : AccessibilityService() {
             preparing?.cancel()
             if (VoiceDecision.command(text) == "stop") stop("speech")
             else {
-                captionDraft = text.takeUnless(Guard::secretText)
-                if (captionDraft != null && muk.prefs.getBoolean("reviewSpeech", false)) editSpeech()
-                else begin(RunOptions(text, started = end, spoken = true, finalDelayMs = (now()-end).coerceAtLeast(0)))
+                val task = SpokenCommand.clean(text)
+                captionDraft = task.takeUnless(Guard::secretText)
+                if (captionDraft != null && (muk.prefs.getBoolean("reviewSpeech", false) ||
+                        SpokenCommand.needsReview(task, question, voice.confidence))) editSpeech()
+                else begin(RunOptions(task, started = end, spoken = true, finalDelayMs = (now()-end).coerceAtLeast(0)))
             }
         }, onError = {
             captionDraft = null
@@ -178,9 +182,13 @@ class MukService : AccessibilityService() {
             try {
                 visuals.clear()
                 notification.show()
-                if (fromInput) {
-                    val before = changes.value
-                    withTimeoutOrNull(420L) { changes.first { it != before } }
+                if (fromInput && (muk.foreground || rootInActiveWindow?.packageName == packageName)) {
+                    withTimeoutOrNull(420L) {
+                        while (rootInActiveWindow?.packageName == packageName) {
+                            val before = changes.value
+                            changes.first { it != before }
+                        }
+                    }
                 }
                 if (DebugHooks.hold(this@MukService, report)) return@launch
                 loop.run(report) { state, caption ->

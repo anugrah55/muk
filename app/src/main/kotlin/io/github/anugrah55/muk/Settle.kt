@@ -16,6 +16,9 @@ class Settle(private val events: StateFlow<Long>) {
         val start = now()
         val (quiet, first, cap) = when (action.tool) {
             "wait", "highlight", "ask_user", "done", "screenshot" -> return 0
+            // These routes also verify the actual foreground app, heading or query in reached().
+            // Do not wait through every animation and live content update before checking the target.
+            "open_app", "settings", "youtube", "play_store", "maps" -> Triple(85L, 180L, 420L)
             "type", "set_value" -> Triple(55L, 130L, 340L)
             "swipe", "scroll", "tap_xy" -> Triple(100L, 180L, 650L)
             "tap", "submit", "long_press" -> Triple(95L, 170L, 680L)

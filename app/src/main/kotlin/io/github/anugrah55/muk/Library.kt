@@ -21,6 +21,8 @@ data class HistoryEntry(
                 r.options.finalDelayMs?.let { appendLine("Speech endpoint to transcript · $it ms") }
                 r.firstMs?.let { appendLine("First action · $it ms") }
                 if (r.confirmationMs > 0) appendLine("Review · " + r.confirmationMs + " ms")
+                if (r.usedWarmScreen) appendLine("Screen read while listening")
+                if (r.reads > 0) appendLine("Planning screen reads · " + r.observeMs + " ms · " + r.reads + " reads")
                 if (r.replay) appendLine("Saved task")
                 if (r.shortcut) appendLine("Local shortcut")
                 r.requests.forEach { t ->

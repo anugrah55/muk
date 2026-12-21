@@ -17,6 +17,8 @@ class Voice(private val service: MukService) {
     private var ttsReady = false
     private var queued: String? = null
     private var token = 0
+    var confidence: Float? = null
+        private set
     val listening get() = recognizer != null
     val onDevice get() = SpeechRecognizer.isOnDeviceRecognitionAvailable(service)
 
@@ -31,9 +33,11 @@ class Voice(private val service: MukService) {
         decisionOnly: Boolean = false,
         language: String = SpeechSupport.language(service),
         useHints: Boolean = true,
-        segmentedInput: Boolean = false
+        segmentedInput: Boolean = false,
+        practice: Boolean = false
     ) {
         cancel()
+        confidence = null
         if (!service.granted(Manifest.permission.RECORD_AUDIO)) {
             onError("Allow the microphone in .muk settings, or type your task.")
             return
@@ -65,7 +69,7 @@ class Voice(private val service: MukService) {
                         "Wi-Fi", "Settings", "Calculator", "Chrome", "brightness", "dark mode",
                         "notifications", "alarm", "timer", "lo-fi", "summarise", "contacts"))
                 }
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !decisionOnly && (!localOnly || audio != null))
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !decisionOnly && (!localOnly || audio != null || practice))
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 if (audio != null && android.os.Build.VERSION.SDK_INT >= 33) {
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, audio)
@@ -117,11 +121,12 @@ class Voice(private val service: MukService) {
                 }
                 override fun onResults(results: Bundle?) {
                     if (token != mine) return
+                    confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
                     val alternatives = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     // Some on-device recognizers finish with an empty Bundle after multiple identical
                     // partials. Wait for both end-of-speech and the final callback. Never infer consent.
                     val stableTask = partial.takeIf {
-                        !decisionOnly && endedAt > 0 && repeats >= 2 && (!localOnly || audio != null)
+                        !decisionOnly && endedAt > 0 && repeats >= 2 && (!localOnly || audio != null || practice)
                     }
                     // Only the top final hypothesis may authorize a decision.
                     val result = alternatives?.firstOrNull()?.trim()?.takeIf(String::isNotBlank) ?: stableTask

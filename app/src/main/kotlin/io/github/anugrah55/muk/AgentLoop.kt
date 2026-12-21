@@ -27,6 +27,9 @@ class RunReport(val options: RunOptions) {
     var highlighted: Box? = null
     var confirmationMs = 0L
     var warmScreen: Snapshot? = null
+    var usedWarmScreen = false
+    var observeMs = 0L
+    var reads = 0
     val firstMs get() = firstAction?.let { (it - options.started).coerceAtLeast(0) }
     val requestMs get() = requests.firstOrNull()?.let { (it.sentAt - options.started).coerceAtLeast(0) }
     fun finish(result: String, message: String) {
@@ -101,13 +104,28 @@ class AgentLoop(private val service: MukService) {
             }
         }
 
+        private suspend fun observe(): Snapshot {
+            val start = now()
+            return try { service.observer.read() } finally {
+                report.observeMs += now() - start
+                report.reads++
+            }
+        }
+
         private suspend fun perform(local: Act?) {
             var rounds = 0
             while (running && ++rounds <= 25) {
                 coroutineContext.ensureActive()
                 caption("Thinking", "Reading the screen")
                 if (service.locked) { report.finish("handoff", "Please unlock your phone."); return }
-                val base = report.warmScreen?.takeIf { rounds == 1 } ?: service.observer.read()
+                // Literal intents need no view tree. Avoid walking an unrelated private page on the
+                // critical path. Actions that use controls still re-read and authorize their targets.
+                val independent = local?.tool in Tools.shortcuts || local?.tool == "open_app"
+                val base = when {
+                    independent -> Snapshot(Screen("", "", emptyList(), 0, 0), emptyMap())
+                    rounds == 1 && report.warmScreen != null -> report.warmScreen!!.also { report.usedWarmScreen = true }
+                    else -> observe()
+                }
                 report.warmScreen = null
                 val s = base.screen
                 if (rounds == 1 && useMemory) {
@@ -172,7 +190,7 @@ class AgentLoop(private val service: MukService) {
                         return@plan false
                     }
                     if (!step(a, snapshot) || !running) return@plan false
-                    snapshot = service.observer.read()
+                    snapshot = observe()
                     if (o.mode == Mode.ACT && finishVerified(snapshot.screen)) return@plan false
                     snapshot.screen.app == s.app && !snapshot.screen.hasSecret
                 } } catch (e: ModelFailure) {
@@ -216,7 +234,7 @@ class AgentLoop(private val service: MukService) {
                     return true
                 }
                 if (count == report.steps.size || !report.steps.last().ok) return false
-                snapshot = service.observer.read()
+                snapshot = observe()
             }
             val end = snapshot.screen
             if (o.mode == Mode.ACT && finishVerified(end)) {

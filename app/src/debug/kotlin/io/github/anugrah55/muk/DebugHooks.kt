@@ -30,6 +30,7 @@ object DebugHooks {
             " requests=" + report.requests.size + " firstMs=" + report.firstMs +
             " totalMs=" + report.total + " gates=" + report.gates + " replay=" + report.replay +
             " miss=" + report.memoryMiss + " images=" + report.images + " noImage=" + report.imageUnavailable +
+            " reads=" + report.reads + " observeMs=" + report.observeMs + " warm=" + report.usedWarmScreen +
             " shortcut=" + report.shortcut + " confirmMs=" + report.confirmationMs +
             " eval=" + report.options.eval + " mode=" + report.options.mode + tag)
     }
