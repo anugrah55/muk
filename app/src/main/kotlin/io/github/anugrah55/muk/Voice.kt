@@ -63,11 +63,14 @@ class Voice(private val service: MukService) {
             val request = SpeechSupport.request(language).apply {
                 if (local && !decisionOnly && useHints && language.startsWith("en", true) &&
                     android.os.Build.VERSION.SDK_INT >= 33) {
-                    // Public app names and common controls only. Never bias a yes/no decision.
+                    // Explicit nicknames go only to the local recognizer. No contacts scan.
+                    // Keep every hint out of approval decisions and system speech.
                     putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, arrayListOf(
                         "WhatsApp", "YouTube", "Instagram", "Google Maps", "Play Store", "Bluetooth",
                         "Wi-Fi", "Settings", "Calculator", "Chrome", "brightness", "dark mode",
-                        "notifications", "alarm", "timer", "lo-fi", "summarise", "contacts"))
+                        "notifications", "alarm", "timer", "lo-fi", "summarise", "contacts").apply {
+                        addAll(service.muk.library.names.hints)
+                    })
                 }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !decisionOnly && (!localOnly || audio != null || practice))
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)

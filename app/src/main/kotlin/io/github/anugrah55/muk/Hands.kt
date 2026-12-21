@@ -25,7 +25,7 @@ class Hands(private val service: MukService) {
     // Exactly one policy check per fresh target. A decision never authorizes a second action.
     suspend fun run(
         action: Act, snapshot: Snapshot, mode: Mode, task: String,
-        previewAlarm: Boolean = false, approve: suspend (Check) -> Boolean = { false }
+        previewAlarm: Boolean = false, spoken: Boolean = false, approve: suspend (Check) -> Boolean = { false }
     ): Outcome {
         Tools.checked(action)
         if (service.locked) return Outcome(false, "Unlock the phone yourself first.", handoff = true)
@@ -35,8 +35,8 @@ class Hands(private val service: MukService) {
         if (check.verdict == Verdict.HANDOFF) return Outcome(false, check.reason, handoff = true)
         val gated = check.verdict == Verdict.CONFIRM
         val recipient = if (action.tool == "whatsapp") {
-            service.shortcuts.contacts.resolve(action["contact"]) ?: return Outcome(false,
-                "I need one exact contact with a unique phone number. Check Contacts permission and the name.", handoff = true)
+            service.shortcuts.contacts.resolve(action["contact"], spoken) ?: return Outcome(false,
+                "No contact selected. Nothing was sent. Check Contacts permission or try the saved name.", handoff = true)
         } else null
         val review = if (recipient != null) check.copy(reason = "Send on WhatsApp to " +
             recipient.name + " (" + recipient.number + ")\n“" + action["message"] + "”") else check

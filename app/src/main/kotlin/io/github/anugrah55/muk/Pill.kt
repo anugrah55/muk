@@ -272,6 +272,14 @@ class Pill(private val service: MukService) {
         }
     }
 
+    /** Keep Stop clear of contact selection and confirmation windows. Restore the
+     * user's saved position when this run returns to idle. */
+    fun keepStopVisible() {
+        if (!attached || shown != "active") return
+        positionSaved = false
+        move(params.x, 0)
+    }
+
     fun avoid(x: Int, y: Int) {
         if (!attached) return
         val location = IntArray(2)

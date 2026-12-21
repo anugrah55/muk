@@ -26,11 +26,11 @@ object MessageCommand {
         return value
     }
 
-    fun parse(text: String, instructions: String): Act? {
+    fun parse(text: String, instructions: String, names: VoiceNames): Act? {
         val prefix = explicit.matchEntire(text)
         val suffix = service.find(text)
         val fallback = instructions.contains("use whatsapp", true)
-        if (prefix == null && suffix == null && !fallback) return null
+        if (prefix == null && suffix == null && !fallback && names.empty) return null
         val body = prefix?.groupValues?.get(1)
             ?: start.matchEntire(text.substring(0, suffix?.range?.first ?: text.length))?.groupValues?.get(1)
             ?: return null
@@ -46,7 +46,9 @@ object MessageCommand {
         if (raw.isBlank() || draft.isBlank() || draft.length > 1200) return null
         if (literal == null && (!name.matches(raw) || incomplete.matches(raw) ||
                 reversed != null && incomplete.matches(draft))) return null
-        val alias = Regex("(?i)(?:^|[.,;\\n]\\s*)" + Regex.escape(raw) + " is saved as ([^.,;\\n]+)")
+        val local = names.exact(raw)
+        if (prefix == null && suffix == null && !fallback && local == null && names.nearby(raw).isEmpty()) return null
+        val alias = local ?: Regex("(?i)(?:^|[.,;\\n]\\s*)" + Regex.escape(raw) + " is saved as ([^.,;\\n]+)")
             .find(instructions)?.groupValues?.get(1)?.trim()
         return Act("whatsapp","contact" to (alias ?: raw),"message" to draft)
     }

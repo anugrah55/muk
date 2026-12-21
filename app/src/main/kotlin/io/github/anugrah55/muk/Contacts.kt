@@ -47,25 +47,40 @@ class Contacts(private val service: MukService) {
         } finally { ContactPermissionActivity.request = null }
     }
 
-    suspend fun resolve(name: String): Recipient? {
-        if (!permission()) return null
-        return withContext(Dispatchers.IO) {
-            val iso = runCatching { service.getSystemService(TelephonyManager::class.java).networkCountryIso }
-                .getOrNull().orEmpty().ifBlank { Locale.getDefault().country }.uppercase(Locale.ROOT)
-            val projection = arrayOf(Phone.DISPLAY_NAME_PRIMARY, Phone.NORMALIZED_NUMBER, Phone.NUMBER)
-            val candidates = mutableSetOf<Recipient>()
-            service.contentResolver.query(Phone.CONTENT_URI, projection,
-                Phone.DISPLAY_NAME_PRIMARY + " = ? COLLATE NOCASE", arrayOf(name.trim()), null)?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    ensureActive()
-                    val label = cursor.getString(0) ?: continue
-                    if (!name.trim().equals(label.trim(), true)) continue
-                    val raw = cursor.getString(2) ?: continue
-                    val number = cursor.getString(1) ?: PhoneNumberUtils.formatNumberToE164(raw, iso) ?: continue
-                    if (number.matches(Regex("""\+[1-9][0-9]{6,14}"""))) candidates += Recipient(label, number)
-                }
+    suspend fun resolve(name: String, spoken: Boolean): Recipient? {
+        if (!permission() || service.locked) return null
+        val names = service.muk.library.voiceNames()
+        val alternatives = names.nearby(name)
+        // An explicit nickname resolves to the saved spelling before this lookup.
+        // Never map an approximate name to a number without a separate user choice.
+        val exact = directory(name).exact(name)
+        if (exact != null && alternatives.isEmpty() && (!spoken || names.isSavedName(name))) return exact
+        val index = directory(null)
+        if (exact != null && alternatives.isEmpty() && index.exact(name) == exact &&
+            withContext(Dispatchers.Default) { index.suggestions(name).all { it == exact } }) return exact
+        if (service.locked) return null
+        val selected = RecipientPicker(service).choose(index, name, alternatives) ?: return null
+        // The contact may have been edited while the chooser was visible.
+        return selected.takeIf { !service.locked && directory(it.name).contains(it) }
+    }
+
+    private suspend fun directory(name: String?): RecipientIndex = withContext(Dispatchers.IO) {
+        val iso = runCatching { service.getSystemService(TelephonyManager::class.java).networkCountryIso }
+            .getOrNull().orEmpty().ifBlank { Locale.getDefault().country }.uppercase(Locale.ROOT)
+        val projection = arrayOf(Phone.DISPLAY_NAME_PRIMARY, Phone.NORMALIZED_NUMBER, Phone.NUMBER)
+        val candidates = mutableSetOf<Recipient>()
+        val selection = if (name != null) Phone.DISPLAY_NAME_PRIMARY + " = ? COLLATE NOCASE" else null
+        val args = name?.let { arrayOf(it.trim()) }
+        service.contentResolver.query(Phone.CONTENT_URI, projection, selection, args, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                ensureActive()
+                val label = cursor.getString(0) ?: continue
+                if (name != null && !name.trim().equals(label.trim(),true)) continue
+                val raw = cursor.getString(2) ?: continue
+                val number = cursor.getString(1) ?: PhoneNumberUtils.formatNumberToE164(raw, iso) ?: continue
+                if (number.matches(Regex("""\+[1-9][0-9]{6,14}"""))) candidates += Recipient(label, number)
             }
-            candidates.distinctBy { it.number }.singleOrNull()
         }
+        RecipientIndex(candidates.toList())
     }
 }

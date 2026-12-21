@@ -14,11 +14,11 @@ object FastPath {
     private val dial = Regex("""(?i)^(?:dial|call|open (?:the )?dialer (?:for|with)) (\+?[0-9 ()-]{3,22})$""")
     private val compound = Regex("""(?i)\b(?:and then|then|afterwards|and (?:send|set|open|tap|scroll|delete|turn|enable|disable|sign|download|install|go|type|buy|call|pay|share|calculate))\b""")
 
-    fun parse(task: String, instructions: String = ""): Act? {
+    fun parse(task: String, instructions: String = "", names: VoiceNames = VoiceNames.NONE): Act? {
         if (Guard.mode(task) != Mode.ACT || Guard.secretText(task)) return null
         val text = task.trim().replace(Regex("(?i)^(please |could you |can you )+"), "").trimEnd('.', '!', '?')
         val lower = text.lowercase(Locale.ROOT)
-        MessageCommand.parse(text, instructions)?.let { return it }
+        MessageCommand.parse(text, instructions, names)?.let { return it }
         if (compound.containsMatchIn(text)) return null
         val alarmText = text.replace(Regex("""(?i)(\d) tomorrow morning$"""), "$1 am tomorrow")
             .replace(Regex("""(?i)(\d) in the morning$"""), "$1 am")

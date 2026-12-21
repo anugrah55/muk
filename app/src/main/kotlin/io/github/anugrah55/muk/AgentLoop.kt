@@ -90,7 +90,8 @@ class AgentLoop(private val service: MukService) {
                 return
             }
             if (!o.eval) preferences = library.preferences()
-            val local = FastPath.parse(task, preferences)?.takeIf {
+            val names = library.voiceNames()
+            val local = FastPath.parse(task, preferences, names)?.takeIf {
                 !o.cloud || it.tool in setOf("whatsapp", "dial", "alarm", "timer")
             }
             if (local == null && o.mode == Mode.ACT && MessageCommand.requested(task.trim())) {
@@ -363,7 +364,7 @@ class AgentLoop(private val service: MukService) {
                 }
             }
             caption(a.label(), screen.element(a.id)?.label.orEmpty().take(80))
-            val result = service.hands.run(a, snapshot, o.mode, task, o.previewAlarm) { gate ->
+            val result = service.hands.run(a, snapshot, o.mode, task, o.previewAlarm, spoken = o.spoken) { gate ->
                 if (o.eval) false else {
                     caption("Waiting for you", "Review the action")
                     review(gate.reason, true)

@@ -40,6 +40,11 @@ class MukService : AccessibilityService() {
         super.onServiceConnected()
         connected.value = this
         DebugHooks.connect(this)
+        scope.launch {
+            try { muk.library.voiceNames() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { DebugHooks.error(e) }
+        }
         notification.hide()
         pill.idle()
     }

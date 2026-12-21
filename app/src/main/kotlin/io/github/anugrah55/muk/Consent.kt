@@ -84,6 +84,7 @@ class Consent(private val service: MukService) {
             LayoutParams.WRAP_CONTENT, LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.CENTER }
+        service.pill.keepStopVisible()
         decision = pending
         unlockAt = Long.MAX_VALUE
         try {

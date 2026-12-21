@@ -58,6 +58,22 @@ class Library(private val vault: Vault) {
     }
     private suspend fun <T> work(block: () -> T): T = withContext(Dispatchers.IO) { synchronized(mutex, block) }
 
+    @Volatile var names = VoiceNames.NONE
+        private set
+    @Volatile private var loadedNames = false
+    suspend fun voiceNames(): VoiceNames = if (loadedNames) names else work {
+        if (!loadedNames) {
+            names = VoiceNames.parse(vault.read("voice-names") ?: "")
+            loadedNames = true
+        }
+        names
+    }
+    suspend fun saveNames(list: VoiceNames) = work {
+        vault.put("voice-names",list.text)
+        names = list
+        loadedNames = true
+    }
+
     suspend fun preferences() = work { vault.read("instructions").orEmpty() }
     suspend fun instruct(value: String) = work {
         require(value.length <= 1200 && !Guard.secretText(value))

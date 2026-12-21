@@ -82,7 +82,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
     fun back() {
         page = when (page) {
             in 1..3 -> page - 1
-            5,7,8,9,10 -> parent
+            5,7,8,9,10,11 -> parent
             else -> 4
         }
     }
@@ -162,6 +162,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                             Destination("Saved tasks") { open(7) }
                             Destination("Providers & keys") { open(5) }
                             Destination("Custom instructions") { open(9) }
+                            Destination("WhatsApp nicknames") { open(11) }
                         }
                         DebugHooks.Panel()
                     }
@@ -170,6 +171,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                         Panel {
                             Destination("Providers & keys") { open(5) }
                             Destination("Custom instructions") { open(9) }
+                            Destination("WhatsApp nicknames") { open(11) }
                             Destination("Saved tasks") { open(7) }
                             Destination("Run history") { open(8) }
                         }
@@ -197,6 +199,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                     8 -> History()
                     9 -> Instructions()
                     10 -> SpeechSettings()
+                    11 -> NicknamePanel()
                 }
                 Spacer(Modifier.height(16.dp))
             }

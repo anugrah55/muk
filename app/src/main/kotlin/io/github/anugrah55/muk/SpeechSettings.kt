@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
@@ -37,7 +38,7 @@ import kotlinx.coroutines.launch
         }
     }
     val info = status
-    val current = Locale.getDefault()
+    val current = LocalLocale.current.platformLocale
     fun title(tag: String) = if (tag.isEmpty()) "Phone language · " + current.displayName
         else Locale.forLanguageTag(tag).getDisplayName(Locale.ENGLISH)
     fun choose(tag: String) {
@@ -70,6 +71,7 @@ import kotlinx.coroutines.launch
                 TextButton({ check++ },enabled = !busy) { Text("Check installed languages") }
         }
         SpeechPractice()
+        NicknamePanel()
         val offered = (info.offered + info.pending).distinct().filter {
             it.startsWith("en-",true) && it !in info.installed
         }.sortedBy { when (it) { "en-IN" -> 0; "en-US" -> 1; "en-GB" -> 2; else -> 3 } }
@@ -131,7 +133,14 @@ import kotlinx.coroutines.launch
                 connected.voice.capture(localOnly = true, practice = true,
                     onPartial = { phrase = if (Guard.secretText(it)) "[private]" else it },
                     onFinal = { text, _ ->
-                        phrase = if (Guard.secretText(text)) "[private]" else SpokenCommand.clean(text)
+                        val cleaned = SpokenCommand.clean(text)
+                        val draft = FastPath.parse(cleaned,names = connected.muk.library.names)
+                        phrase = when {
+                            Guard.secretText(text) -> "[private]"
+                            draft?.tool == "whatsapp" -> cleaned + "\nWhatsApp · " + draft["contact"] +
+                                "\n“" + draft["message"] + "” · Preview only"
+                            else -> cleaned
+                        }
                         active = false
                     },
                     onError = { phrase = it; active = false })
