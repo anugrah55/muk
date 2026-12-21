@@ -68,14 +68,19 @@ object SpeechProbe {
             runCatching { write.close() }
             input.delete()
         }
+        var question = false
         service.pill.status("Voice test", "Listening to a synthetic phrase")
         service.voice.capture(
-            onPartial = {},
+            onPartial = { if (Guard.mode(it) != Mode.ACT) question = true },
             onFinal = { heard, time ->
                 val stop = end.get()
                 val match = Apps.normalize(heard) == Apps.normalize(expected)
+                val cleaned = if (decisionOnly) heard else SpokenCommand.clean(heard)
+                val review = !decisionOnly && SpokenCommand.needsReview(cleaned, question, service.voice.confidence)
+                fun equivalent(text: String) = Apps.normalize(text).replace("summarize", "summarise")
+                val equivalent = equivalent(cleaned) == equivalent(expected)
                 Log.i("MukVoice", "fixture match=$match finalAfterAudioMs=" + (now()-stop) +
-                    " endpointAfterAudioMs=" + (time-stop))
+                    " endpointAfterAudioMs=" + (time-stop) + " equivalent=$equivalent review=$review")
                 finish()
                 if (listenOnly) {
                     // Synthetic input only. Keep the recognized words out of logcat.
@@ -86,8 +91,8 @@ object SpeechProbe {
                         (VoiceDecision.answer(heard) == VoiceDecision.answer(expected)) +
                         " understood=" + (VoiceDecision.answer(heard) != null))
                     service.pill.idle()
-                } else if (match && stop > 0 && !service.locked) {
-                    service.begin(RunOptions(heard, eval = true, started = stop, spoken = true))
+                } else if (equivalent && !review && stop > 0 && !service.locked) {
+                    service.begin(RunOptions(cleaned, eval = true, started = stop, spoken = true))
                 } else {
                     service.clearWarmup()
                     service.pill.idle()
