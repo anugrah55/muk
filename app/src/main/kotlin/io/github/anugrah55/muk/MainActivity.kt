@@ -82,7 +82,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
     fun back() {
         page = when (page) {
             in 1..3 -> page - 1
-            5,7,8,9 -> parent
+            5,7,8,9,10 -> parent
             else -> 4
         }
     }
@@ -133,6 +133,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                             Title(if (offline) "On-device speech available" else "Use typing for privacy")
                             Detail(if (offline) "Speech recognition can run on this phone."
                                 else "No on-device recognizer detected. The system recognizer may send audio to Google or Samsung. It stays off unless you opt in.")
+                            if (offline) Destination("Speech language") { open(10) }
                             if (!microphone) FilledTonalButton({ permission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
                             else Detail("Microphone allowed")
                             if (Build.VERSION.SDK_INT >= 33 && !notification) FilledTonalButton({ permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
@@ -177,6 +178,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                             Preference("pill", "Floating pill", "Drag the .muk logo to move it.", true)
                             Preference("images", "Always send screenshot", "Include a marked image on model calls when available. It can expose private details. Shortcuts stay local.")
                             Preference("steps", "Step by step", "Review each proposed action before it runs.")
+                            if (offline) Destination("Speech language") { open(10) }
                             Preference("speak", "Speak replies", "Uses an installed offline voice only.")
                             if (!offline) Preference("systemSpeech", "Use system speech", "Google or Samsung may receive audio. Turn this off to type only.")
                             if (!microphone) OutlinedButton({ permission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
@@ -194,6 +196,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                     7 -> SavedTasks()
                     8 -> History()
                     9 -> Instructions()
+                    10 -> SpeechSettings()
                 }
                 Spacer(Modifier.height(16.dp))
             }

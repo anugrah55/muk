@@ -1,7 +1,6 @@
 package io.github.anugrah55.muk
 
 import android.Manifest
-import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -29,7 +28,10 @@ class Voice(private val service: MukService) {
         audio: android.os.ParcelFileDescriptor? = null,
         ready: () -> Unit = {},
         endpoint: () -> Unit = {},
-        decisionOnly: Boolean = false
+        decisionOnly: Boolean = false,
+        language: String = SpeechSupport.language(service),
+        useHints: Boolean = true,
+        segmentedInput: Boolean = false
     ) {
         cancel()
         if (!service.granted(Manifest.permission.RECORD_AUDIO)) {
@@ -54,15 +56,20 @@ class Voice(private val service: MukService) {
             val speech = if (local) SpeechRecognizer.createOnDeviceSpeechRecognizer(service)
                 else SpeechRecognizer.createSpeechRecognizer(service)
             recognizer = speech
-            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            val request = SpeechSupport.request(language).apply {
+                if (local && !decisionOnly && useHints && language.startsWith("en", true) &&
+                    android.os.Build.VERSION.SDK_INT >= 33) {
+                    // Public app names and common controls only. Never bias a yes/no decision.
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, arrayListOf(
+                        "WhatsApp", "YouTube", "Instagram", "Google Maps", "Play Store", "Bluetooth",
+                        "Wi-Fi", "Settings", "Calculator", "Chrome", "brightness", "dark mode",
+                        "notifications", "alarm", "timer", "lo-fi", "summarise", "contacts"))
+                }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !decisionOnly && (!localOnly || audio != null))
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 if (audio != null && android.os.Build.VERSION.SDK_INT >= 33) {
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, audio)
-                    if (decisionOnly) putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+                    if (decisionOnly || segmentedInput) putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16000)
@@ -88,22 +95,22 @@ class Voice(private val service: MukService) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone unavailable. Check permissions or use typing."
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn’t catch that. Try again or type."
                         SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                            "Install the offline speech language for " + Locale.getDefault().displayName + ", or type."
+                            "Check " + Locale.forLanguageTag(language).displayName + " in Settings → Speech language."
                         else -> "Speech unavailable right now ($error). Try typing."
                     })
                 }
                 private val segments = mutableListOf<String>()
                 override fun onSegmentResults(segmentResults: Bundle) {
-                    if (mine != token || !decisionOnly) return
+                    if (mine != token || !(decisionOnly || segmentedInput)) return
                     val segment = segmentResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim().orEmpty()
                     segments += segment
                 }
                 override fun onEndOfSegmentedSession() {
-                    if (mine != token || !decisionOnly) return
-                    val text = segments.singleOrNull()
+                    if (mine != token || !(decisionOnly || segmentedInput)) return
+                    val text = if (decisionOnly) segments.singleOrNull() else segments.joinToString(" ").trim()
                     DebugHooks.voice("finished segments=" + segments.size)
-                    if (text.isNullOrBlank()) return fail("Say yes or no once, or tap the button.")
+                    if (text.isNullOrBlank()) return fail(if (decisionOnly) "Say yes or no once, or tap the button." else "No final speech segment.")
                     val end = endedAt.takeIf { it > 0 } ?: now()
                     cancel()
                     onFinal(text, end)
@@ -167,7 +174,7 @@ class Voice(private val service: MukService) {
         }
     }
     internal fun selectEmbeddedVoice(engine: TextToSpeech): Boolean {
-        val locale = Locale.getDefault()
+        val locale = Locale.forLanguageTag(SpeechSupport.language(service))
         val voice = engine.voices.orEmpty().filter {
             !it.isNetworkConnectionRequired &&
                 TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() &&

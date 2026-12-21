@@ -18,6 +18,7 @@ data class HistoryEntry(
             val redact = Guard.secretText(r.options.task) || Guard.personal(r.options.task) ||
                 r.gates > 0 || r.status == "handoff"
             val timing = buildString {
+                r.options.finalDelayMs?.let { appendLine("Speech endpoint to transcript · $it ms") }
                 r.firstMs?.let { appendLine("First action · $it ms") }
                 if (r.confirmationMs > 0) appendLine("Review · " + r.confirmationMs + " ms")
                 if (r.replay) appendLine("Saved task")

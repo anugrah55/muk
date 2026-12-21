@@ -32,6 +32,7 @@ class MukService : AccessibilityService() {
     private val loop by lazy { AgentLoop(this) }
     private var job: Job? = null
     private var current: RunReport? = null
+    private var captionDraft: String? = null
     val lastReport = MutableStateFlow<RunReport?>(null)
     val running get() = job?.isActive == true || voice.listening
 
@@ -67,24 +68,42 @@ class MukService : AccessibilityService() {
         voice.silence()
         muk.prefs.edit().putBoolean("preferVoice", true).apply()
         notification.show()
-        val message = if (voice.onDevice) "On-device speech" else "System speech may send audio off this phone"
+        captionDraft = null
+        val message = if (voice.onDevice) "On device · Tap words to edit" else "System speech may send audio off this phone"
         pill.status("Listening", message)
         startWarmup()
         voice.capture(onPartial = { partial ->
             if (VoiceDecision.command(partial) == "stop") stop("speech")
             else {
-                pill.status("Listening", Redact.safe(partial))
+                captionDraft = partial.takeUnless(Guard::secretText)
+                pill.status("Listening", captionDraft ?: "[private]")
                 if (warmSnapshot?.first != changes.value) prepare()
             }
         }, onFinal = { text, end ->
             preparing?.cancel()
             if (VoiceDecision.command(text) == "stop") stop("speech")
-            else begin(RunOptions(text, started = end, spoken = true))
+            else {
+                captionDraft = text.takeUnless(Guard::secretText)
+                if (captionDraft != null && muk.prefs.getBoolean("reviewSpeech", false)) editSpeech()
+                else begin(RunOptions(text, started = end, spoken = true, finalDelayMs = (now()-end).coerceAtLeast(0)))
+            }
         }, onError = {
+            captionDraft = null
             clearWarmup()
             notification.hide()
             pill.status("Voice", it, true)
         })
+    }
+
+    fun editSpeech() {
+        val draft = captionDraft ?: return
+        if (consent.waiting || locked) return
+        val previous = job
+        stop("edit")
+        scope.launch {
+            previous?.join()
+            if (!running && !locked && !consent.waiting) pill.input(draft, fromSpeech = true)
+        }
     }
 
     internal fun startWarmup() {
@@ -165,7 +184,14 @@ class MukService : AccessibilityService() {
                 }
                 if (DebugHooks.hold(this@MukService, report)) return@launch
                 loop.run(report) { state, caption ->
-                    if (current === report) pill.status(state, caption)
+                    if (current === report) {
+                        val words = captionDraft?.takeIf { report.steps.isEmpty() && state == "Thinking" }
+                        if (words != null) pill.status("Thinking · Tap to edit",words)
+                        else {
+                            captionDraft = null
+                            pill.status(state, caption)
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 if (report.status == "running") report.finish("cancelled", "Stopped")
@@ -178,6 +204,7 @@ class MukService : AccessibilityService() {
             } finally {
                 if (current === report) {
                     current = null
+                    captionDraft = null
                     notification.hide()
                     if (report.status == "cancelled" || locked ||
                         report.status == "done" && report.steps.lastOrNull()?.tool == "highlight" && !report.imageUnavailable)
@@ -209,6 +236,7 @@ class MukService : AccessibilityService() {
 
     fun stop(source: String) {
         val started = now()
+        captionDraft = null
         val wasActive = running || consent.waiting
         job?.cancel()
         clearWarmup()

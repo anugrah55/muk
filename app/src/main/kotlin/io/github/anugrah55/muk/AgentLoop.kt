@@ -8,7 +8,7 @@ data class RunOptions(
     val started: Long = now(), val mode: Mode = Guard.mode(task),
     val stepByStep: Boolean = false, val preferences: String = "", val spoken: Boolean = false,
     val previewAlarm: Boolean = false, val cloud: Boolean = false, val memory: Boolean = true,
-    val ticket: String = "", val fresh: Boolean = false
+    val ticket: String = "", val fresh: Boolean = false, val finalDelayMs: Long? = null
 )
 data class StepTiming(val tool: String, val actionMs: Long, val settleMs: Long, val ok: Boolean)
 class RunReport(val options: RunOptions) {

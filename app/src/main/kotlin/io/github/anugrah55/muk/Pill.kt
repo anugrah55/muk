@@ -153,9 +153,9 @@ class Pill(private val service: MukService) {
         show()
     }
 
-    fun input(initial: String = "") {
+    fun input(initial: String = "", fromSpeech: Boolean = false) {
         if (service.running || service.locked) return
-        prefs.edit().putBoolean("preferVoice", false).apply()
+        if (!fromSpeech) prefs.edit().putBoolean("preferVoice", false).apply()
         reset("input", true)
         val field = EditText(service).apply {
             hint = "What should I do?"
@@ -255,6 +255,7 @@ class Pill(private val service: MukService) {
             drag(group) {
                 if (longAnswer) expand(state, caption)
                 else if (finished) dismiss()
+                else service.editSpeech()
             }
             if (finished) {
                 icon(R.drawable.ic_type, "New task") { input() }
