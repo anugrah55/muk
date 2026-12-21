@@ -14,6 +14,8 @@ Speak or type a task on your Android phone. **.muk** can operate visible control
 
 This is an early sideloaded build. Accessibility can read and operate other apps. Review the source, the signing certificate and the provider terms before granting access. Start with a public screen.
 
+**Installation warning** — On the Galaxy M56 test phone, Chrome downloaded the signed v0.1.0 APK with a matching hash, then Google Play Protect blocked installation. [Google’s developer guidance](https://developers.google.com/android/play-protect/warning-dev-guidance) describes this protection for browser downloads that request Accessibility in some markets. Keep Play Protect enabled. If it blocks installation, stop there. This is separate from the restricted setting shown after installation. The project cannot guarantee a successful browser install.
+
 1. In Chrome on your phone, open [Releases](https://github.com/anugrah55/muk/releases) and download the `.apk` under **Assets**. The `.sha256` file is for verification. Open the APK. Android may ask you to [allow installs from this source](https://support.google.com/android/answer/9457058). Restore the previous setting after installation.
 2. On Samsung, if [Auto Blocker](https://www.samsung.com/us/support/answer/ANS10003636/) prevents sideloading, review the warning under **Settings → Security and privacy → Auto Blocker**. Turn it off temporarily only if you trust this build, then turn it back on. Keep Play Protect enabled.
 3. Open .muk and choose **Review access → Accessibility settings → Installed apps** (or **Downloaded apps**) **→ .muk**. Read the system disclosure and enable the service.
@@ -49,7 +51,7 @@ Tap the microphone once. Say a task, then wait for **Listening** before giving t
 
 For a spoken contact name that differs from a saved name, add a mapping under **WhatsApp nicknames**. Try a sample in **Speech language → Test microphone**. Check the recipient and message in the confirmation.
 
-### Restaurant menus · v0.1.1 source
+### Restaurant menus · v0.1.1
 
 For supported English Zomato screens, try “Open Zomato and order [dish] from [restaurant]” or “Find [dish] from [restaurant] on Zomato”. The menu lookup reads current labels and prices on the phone. Zomato receives any searches entered in the app. A broad name can return several portions. In a hands-free session, say “first” or “second” within 45 seconds while still in the restaurant. This selects the dish for review. It never authorizes an order.
 
@@ -87,8 +89,8 @@ ae575636f9bdd4cd23e97f72c13cb3f72eef58f8c8e0934cb68f871cfd9a3dce
 With both release files in the same folder, use the Android SDK’s `apksigner` to compare the signer above and check the file digest.
 
 ```sh
-shasum -a 256 -c muk-0.1.0.apk.sha256
-apksigner verify --verbose --print-certs muk-0.1.0.apk
+shasum -a 256 -c muk-0.1.1.apk.sha256
+apksigner verify --verbose --print-certs muk-0.1.1.apk
 ```
 
 Native Kotlin and Jetpack Compose. Use JDK 21, Android SDK Platform 37.2, Android Build Tools 37.0.0 and the included Gradle wrapper. Set `ANDROID_HOME` to the SDK directory.

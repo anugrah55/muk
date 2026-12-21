@@ -68,3 +68,9 @@ A separate Groq rerun tapped once but reported success with the switch still off
 The checkbox test took 1,165 ms with two Groq requests. A reset of the practice app then a replay took 360 ms with zero requests. With the checkbox already checked the lookup rejected the old unchecked state, made one request and left it checked. Two different WhatsApp messages both reached the gate before lookup. The second one reused the parameterised shortcut. No raw recipient or message is present in the saved shortcut. Debug evaluation has a separate recipe store.
 
 The app displayed, expanded and cleared history, then independently deleted a saved task. An example instruction survived leaving and reopening the editor and was then cleared. Step by step held a calculator launch for 4,034 ms until Continue. The Android assistant chooser listed .muk. Starting ACTION_ASSIST and tapping the Quick Settings tile both opened input over the existing practice app. The temporary test tile was removed, and the default assistant was unchanged.
+
+## Chrome installation on 22 December
+
+The debug app was removed. Chrome on the M56 fetched the public v0.1.0 release from GitHub. The downloaded SHA-256 matched the published digest. Chrome already had permission to install from this source. Google Play Protect then blocked installation due to sensitive access. Package Manager confirmed the app was absent. The restricted Accessibility settings screen could not be reached in this test. Keep Play Protect enabled. See [Google’s developer guidance](https://developers.google.com/android/play-protect/warning-dev-guidance) and the [app verification review process](https://support.google.com/googleplay/android-developer/answer/2992033).
+
+A separate developer installation of the signed v0.1.1 candidate opened the first onboarding page. Developer installation does not establish that the public browser installation works.
