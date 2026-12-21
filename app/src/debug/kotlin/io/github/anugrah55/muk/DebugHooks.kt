@@ -10,7 +10,17 @@ object DebugHooks {
     fun event(message: String) { Log.i("MukStep", message) }
     fun voice(message: String) { Log.i("MukVoice", message) }
     suspend fun hold(service: MukService, report: RunReport): Boolean {
-        if (!report.options.eval || report.options.task != "__stop_probe__") return false
+        if (!report.options.eval) return false
+        if (report.options.task == "__picker_probe__") {
+            val index = RecipientIndex(listOf(Recipient("Asha Rao","+12025550101"),
+                Recipient("Asha Shah","+12025550102"), Recipient("Ravi", "+12025550103")))
+            val picked = RecipientPicker(service).choose(index,"Aasha",emptyList())
+            // This fixture cannot resolve real contacts, start an app or send anything.
+            val ok = picked != null && index.contains(picked)
+            report.finish(if (ok) "done" else "cancelled", if (ok) "Test contact picked." else "No contact picked.")
+            return true
+        }
+        if (report.options.task != "__stop_probe__") return false
         service.pill.status("Stop test", "No actions will run")
         delay(45000)
         report.finish("timeout", "Stop test timed out")

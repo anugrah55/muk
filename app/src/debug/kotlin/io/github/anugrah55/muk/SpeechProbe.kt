@@ -83,6 +83,13 @@ object SpeechProbe {
                     " endpointAfterAudioMs=" + (time-stop) + " equivalent=$equivalent review=$review")
                 finish()
                 if (listenOnly) {
+                    val names = service.muk.library.names
+                    val action = FastPath.parse(cleaned,names = names)
+                    val recipient = action?.get("contact").orEmpty()
+                    val matched = action?.tool == "whatsapp" && names.isSavedName(recipient)
+                    val choice = action?.tool == "whatsapp" && names.nearby(recipient).isNotEmpty()
+                    Log.i("MukVoice", "localMessage=" + (action?.tool == "whatsapp") +
+                        " nickname=$matched manualChoice=$choice")
                     // Synthetic input only. Keep the recognized words out of logcat.
                     service.pill.status("Heard offline", Redact.safe(heard), true)
                 } else if (decisionOnly) {

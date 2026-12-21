@@ -49,7 +49,7 @@ with zipfile.ZipFile(apk) as binary:
         data = binary.read(member)
         require(not forbidden.search(data), "possible embedded provider credential")
         if member.endswith(".dex"):
-            for marker in [b"MukTree", b"MukEval", b"MukProbe", b"__stop_probe__",
+            for marker in [b"MukTree", b"MukEval", b"MukProbe", b"__stop_probe__", b"__picker_probe__",
                            b"free-key-input", b"test-phrase.pcm", b"speechFixture", b"DebugPanel"]:
                 require(marker not in data, "debug implementation in DEX")
 print("Verified identity, SDK, permissions, component isolation and release contents.")
