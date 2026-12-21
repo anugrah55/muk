@@ -16,6 +16,9 @@ object Planner {
         Reply ONLY with 1–4 compact JSON objects, one per line. Use flat fields, e.g. {"tool":"tap","id":4}.
         $signatures
         id is a visible control number. For scroll use an id or "screen" and dir up/down/left/right. set_value uses percent 0–100.
+        Scroll only with {"tool":"scroll","id":3,"dir":"left"} or {"tool":"scroll","id":"screen","dir":"down"}.
+        For offscreen tabs, scroll the visible horizontal tab list by id. Use its real id. Recheck after scrolling.
+        Never put parameters inside an args object. If blocked, output {"tool":"ask_user","question":"what you need"}.
         If the visible elements aren't sufficient and no picture is attached, request screenshot() once unless unavailable.
         x,y use a 0–1000 screen grid. Use coordinates ONLY with a visible screenshot and no useful control.
         Plan multiple actions only when the targets are already known. Stop planning at a navigation or sensitive step.

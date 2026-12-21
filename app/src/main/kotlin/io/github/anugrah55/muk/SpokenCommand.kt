@@ -2,6 +2,9 @@ package io.github.anugrah55.muk
 
 /** Correct only narrow app, guidance and music phrases. Never rewrite a recipient, draft, code or decision. */
 object SpokenCommand {
+    // Some English engines drop the opening verb and final plural. A bare page
+    // name may only navigate to that page. Never infer a setting change.
+    private val page = Regex("""(?i)^(?:(?:open|show|go to) (?:the )?)?(sound|display|bluetooth|wi[ -]?fi|battery|storage|notifications?) settings?[.!]?$""")
     private val genre = Regex("""(?i)\b(?:lo|low)\s+(?:fi|five)\b(?=\s+(?:study|chill|beats?|music|songs?|hip hop|playlist)\b)""")
     private val search = Regex("""(?i)^(?:please )?(?:open )?you\s?tube(?: and)? (?:search(?: for)?|find|look up) """)
     private val app = Regex("""(?i)^((?:please )?(?:open|launch) (?:the )?)what['’]?s (?:app|up)(?: app)?[.!]?$""")
@@ -12,6 +15,7 @@ object SpokenCommand {
 
     fun clean(raw: String): String {
         val text = raw.trim()
+        page.matchEntire(text)?.let { return "Open " + it.groupValues[1] + " settings" }
         adjust.matchEntire(text)?.let { return it.groupValues[1] + "adjust " + it.groupValues[2] }
         app.matchEntire(text)?.let { return it.groupValues[1] + "WhatsApp" }
         if (!search.containsMatchIn(text) || FastPath.parse(text)?.tool != "youtube" ||

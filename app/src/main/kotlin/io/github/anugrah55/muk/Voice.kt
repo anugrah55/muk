@@ -78,6 +78,7 @@ class Voice(private val service: MukService) {
                     putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, arrayListOf(
                         "WhatsApp", "YouTube", "Instagram", "Google Maps", "Play Store", "Bluetooth",
                         "Wi-Fi", "Settings", "Calculator", "Chrome", "brightness", "dark mode",
+                        "Clock", "sound settings", "display settings", "battery settings",
                         "notifications", "alarm", "timer", "lo-fi", "summarise", "contacts").apply {
                         addAll(service.muk.library.names.hints)
                     })
@@ -231,6 +232,8 @@ object VoiceDecision {
     fun command(text: String) = text.lowercase(Locale.ROOT).trim().trimEnd('.', '!', '?')
     fun stop(text: String) = command(text) in setOf("stop", "stop listening", "stop muk", "muk stop",
         "stop listening please", "please stop listening", "that's all", "that’s all", "that is all", "end session")
+    fun standalone(text: String) = answer(text) != null ||
+        command(text) in setOf("ok","okay","thanks","thank you","hey muk","hey muck","muk","muck")
     fun answer(text: String): Boolean? = when (command(text)) {
         "yes", "confirm", "yes confirm" -> true
         "no", "cancel", "stop" -> false

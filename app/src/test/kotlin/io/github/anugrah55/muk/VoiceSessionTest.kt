@@ -39,6 +39,21 @@ class VoiceSessionTest {
         s.end()
         assertNull(s.retryDelay(4000))
     }
+    @Test fun droppedVerbMayOnlyOpenARecognisedSettingsPage() {
+        for (text in listOf("sound setting","Sound settings.","Open sound setting")) {
+            assertTrue("Open sound settings".equals(SpokenCommand.clean(text),true))
+            assertEquals(Act("settings","page" to "sound"),FastPath.parse(SpokenCommand.clean(text)))
+        }
+        for (text in listOf("where are sound settings?", "sound", "turn on sound", "delete sound setting",
+                "send sound setting to Jo", "security settings", "buy sound settings"))
+            assertEquals(text,SpokenCommand.clean(text))
+    }
+    @Test fun unpromptedAnswersCannotBecomeNewTasks() {
+        for (words in listOf("Yes!", "Confirm", "Yes confirm", "No", "Okay", "Thanks", "Hey Muk"))
+            assertTrue(VoiceDecision.standalone(words))
+        assertFalse(VoiceDecision.standalone("Send thanks to Lee"))
+        assertFalse(VoiceDecision.standalone("Open Clock"))
+    }
     @Test fun endSessionPhrasesAreWholeCommandsOnly() {
         for (words in listOf("Stop listening.", "Please stop listening", "That's all!", "Stop", "Muk stop"))
             assertTrue(VoiceDecision.stop(words))

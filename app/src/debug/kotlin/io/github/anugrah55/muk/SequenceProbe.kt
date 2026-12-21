@@ -6,8 +6,9 @@ import kotlinx.coroutines.*
 import java.io.File
 
 /** Fixed public utterances only. Missing or unrecognised input never opens the live microphone. */
-internal class SequenceProbe(private val service: MukService) : TurnSource {
-    private val phrases = listOf("Open Clock","","Open sound settings","Stop listening")
+internal class SequenceProbe(private val service: MukService, alternate: Boolean) : TurnSource {
+    private val phrases = if (alternate) listOf("Open battery settings","","Open Calculator","Stop")
+        else listOf("Open Clock","","Open sound settings","Stop listening")
     private var at = 0
     private var active: VoiceInput? = null
     private fun input(index: Int) = File(service.filesDir,"sequence-$index.pcm")
@@ -22,6 +23,7 @@ internal class SequenceProbe(private val service: MukService) : TurnSource {
             override val audio = read
             override val expected = phrases[i]
             private var producer: Job? = null
+            @Volatile private var sent = false
             override fun ready() {
                 Log.i("MukVoice","fixture ready turn=" + (i+1))
                 producer = service.scope.launch(Dispatchers.IO) {
@@ -39,12 +41,13 @@ internal class SequenceProbe(private val service: MukService) : TurnSource {
                                     delay((start+bytes/32-now()).coerceAtLeast(0))
                                 }
                             }
+                            sent = true
                             repeat(80) { pipe.write(ByteArray(640)); delay(20) }
                         }
                     }
                 }
             }
-            override fun endpoint() { producer?.cancel() }
+            override fun endpoint() { if (sent) producer?.cancel() }
             override fun close() {
                 producer?.cancel()
                 runCatching { read.close() }
@@ -62,11 +65,11 @@ internal class SequenceProbe(private val service: MukService) : TurnSource {
     }
 
     companion object {
-        fun start(service: MukService) {
+        fun start(service: MukService, alternate: Boolean) {
             if (service.running || service.locked || service.consent.waiting || !service.voice.onDevice ||
                 android.os.Build.VERSION.SDK_INT < 33 || service.muk.prefs.getBoolean("reviewSpeech",false) ||
                 !service.muk.prefs.getBoolean("handsFree",true) || !service.muk.prefs.getBoolean("ready",false)) return
-            val sequence = SequenceProbe(service)
+            val sequence = SequenceProbe(service,alternate)
             DebugHooks.turns = sequence
             service.listen()
         }

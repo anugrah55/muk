@@ -36,6 +36,8 @@ class MukService : AccessibilityService() {
     val lastReport = MutableStateFlow<RunReport?>(null)
     private val session = VoiceSession()
     private var rearm: Job? = null
+    private var lockWatcher: Job? = null
+    private val power by lazy { getSystemService(android.os.PowerManager::class.java) }
     private var lastAnswer: String? = null
     private val busy get() = job?.isActive == true || voice.listening
     val running get() = busy || session.active || rearm?.isActive == true
@@ -79,8 +81,16 @@ class MukService : AccessibilityService() {
     }
     fun listen(fromWake: Boolean = false) {
         if (running || locked || consent.waiting || !muk.prefs.getBoolean("ready", false)) return
-        if (fromWake && !voice.onDevice) return
+        if (fromWake && !voice.onDevice || !power.isInteractive) return
         session.start(voice.onDevice, muk.prefs.getBoolean("handsFree", true))
+        // Some phones turn the display off without emitting a window change.
+        lockWatcher?.cancel()
+        lockWatcher = scope.launch {
+            while (isActive) {
+                delay(250)
+                if (!power.isInteractive || locked) { stop("lock"); break }
+            }
+        }
         voice.silence()
         muk.prefs.edit().putBoolean("preferVoice", true).apply()
         notification.show()
@@ -103,6 +113,8 @@ class MukService : AccessibilityService() {
 
     private fun endSession() {
         session.end()
+        lockWatcher?.cancel()
+        lockWatcher = null
         DebugHooks.turns?.close()
         rearm?.cancel()
         rearm = null
@@ -127,7 +139,7 @@ class MukService : AccessibilityService() {
                 delay(120)
             }
             if (!session.valid(ticket)) return@launch
-            if (locked || busy || consent.waiting || !voice.onDevice ||
+            if (!power.isInteractive || locked || busy || consent.waiting || !voice.onDevice ||
                 !muk.prefs.getBoolean("handsFree", true) || !muk.prefs.getBoolean("ready", false)) {
                 stop("session ended")
                 return@launch
@@ -183,14 +195,23 @@ class MukService : AccessibilityService() {
         }, onFinal = { text, end ->
             preparing?.cancel()
             fixture?.close()
-            if (fixture != null && Apps.normalize(text) != Apps.normalize(fixture.expected)) {
-                stop("fixture mismatch")
-                return@capture
+            if (fixture != null) {
+                val exact = Apps.normalize(text) == Apps.normalize(fixture.expected)
+                val equivalent = Apps.normalize(SpokenCommand.clean(text)) == Apps.normalize(fixture.expected)
+                DebugHooks.voice("voice check exact=$exact equivalent=$equivalent")
+                if (!equivalent) {
+                    stop("fixture mismatch")
+                    return@capture
+                }
             }
             session.heard()
             lastAnswer = null
-            if (VoiceDecision.stop(text)) stop("speech")
-            else {
+            if (VoiceDecision.stop(text) || !power.isInteractive || locked) stop("speech")
+            else if (session.active && VoiceDecision.standalone(text)) {
+                // No consent prompt is active. Do not send a stray "yes" to a planner.
+                clearWarmup()
+                nextTurn(120)
+            } else {
                 val task = SpokenCommand.clean(text)
                 captionDraft = task.takeUnless(Guard::secretText)
                 when (SpokenCommand.route(task, question, voice.confidence,
@@ -292,7 +313,7 @@ class MukService : AccessibilityService() {
     }
 
     fun begin(options: RunOptions, fromInput: Boolean = false) {
-        if (busy || consent.waiting || (session.active && !options.spoken)) return
+        if (busy || consent.waiting || ((session.active || rearm?.isActive == true) && !options.spoken)) return
         if (options.task.isBlank() || locked) { stop("unavailable"); return }
         if (!muk.prefs.getBoolean("ready", false) || muk.providers.active().isEmpty()) {
             endSession()
