@@ -33,6 +33,15 @@ class GoalCheckTest {
         assertEquals(Act("tap","id" to 2), GoalCheck.direct(task,enabled,false))
     }
 
+    @Test fun explanationsAndMissingControlsDoNotProveThatAnActionHappened() {
+        val launch = listOf(StepTiming("open_app",100,100,true))
+        assertNotNull(GoalCheck.unproven("Open Calculator then split a bill", "To split the bill, type 200 / 2",launch))
+        assertNotNull(GoalCheck.unproven("Dismiss the app promotion", "No app promotion is visible",emptyList()))
+        assertNull(GoalCheck.unproven("What is on screen?","A page",emptyList()))
+        assertNull(GoalCheck.unproven("Open Calculator","Calculator is open",launch))
+        assertNotNull(GoalCheck.unproven("Tap the button","Done",launch+StepTiming("tap",0,0,false)))
+    }
+
     @Test fun noExtraModelCallWhenBothControlsProveSuccess() {
         assertNotNull(GoalCheck.verified(task,display("Dark selected",40f)))
         assertNull(GoalCheck.verified(task,display("Light selected",40f)))

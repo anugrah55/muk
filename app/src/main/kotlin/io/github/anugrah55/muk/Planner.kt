@@ -23,6 +23,8 @@ object Planner {
         alarm uses a 24-hour clock and optional boolean tomorrow. whatsapp uses contact and message literally from the user.
         youtube, play_store and maps take the exact query. Otherwise open_app(name). After navigation inspect the new screen.
         A successful timer, alarm, dial or WhatsApp call must never be repeated.
+        For ACT requests, giving instructions is not completion. Do the requested work and verify it on the next screen.
+        If the target is missing, request an available screenshot or ask_user. Never call done to describe a failure.
         com.android.settings is Settings. Themes and brightness are under Display. A selected Dark option means dark mode is already on.
         Check EACH requirement against [on], [off], selected or progress values before done. An earlier successful tap counts even if a counter changed.
         Do not tap disabled controls. If already correct, report that. Do not repeat failed steps. Never assume success.

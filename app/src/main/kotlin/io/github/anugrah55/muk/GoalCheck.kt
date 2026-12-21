@@ -75,6 +75,23 @@ object GoalCheck {
         return evidence.joinToString(" ").takeIf { it.isNotBlank() }
     }
 
+    private val imperative = Regex("""(?i)^(?:(?:please|could you|can you) )*(?:dismiss|close|open|launch|change|set|adjust|enter|type|go|switch|turn|start|stop|scroll|move|tap|press|pick|select|calculate|split|divide|search|find|play|send|post|delete|install|add|remove|create)\b""")
+    private val dismiss = Regex("""(?i)\b(dismiss|close|hide|banner|popup|pop-up|promotion)\b""")
+    private val tutorial = Regex("""(?i)\b(?:you (?:can|need to|should|must)|please (?:tap|open|type|enter)|(?:^|, )(?:type|press|click|tap|enter) |not visible|no .{1,42}visible|could(?:n.t| not) find|cannot find|unable to)\b""")
+
+    fun visualTarget(task: String) = dismiss.containsMatchIn(task)
+
+    fun unproven(task: String, summary: String, steps: List<StepTiming>): String? {
+        if (!imperative.containsMatchIn(task.trim())) return null
+        val performed = steps.any { it.ok && it.tool !in Tools.readOnly }
+        return when {
+            !performed -> "No action has succeeded yet. Look again for the requested target. Use ask_user if it cannot be verified."
+            steps.lastOrNull()?.ok == false -> "The last action failed. Check the visible state, or ask the user."
+            tutorial.containsMatchIn(summary) -> "Instructions do not complete an action. Execute the remaining request if safe or use ask_user."
+            else -> null
+        }
+    }
+
     fun unmet(task: String, s: Screen): String? {
         val calculation = Arithmetic.parse(task)
         if (calculation != null && s.app == Arithmetic.PACKAGE && !calculation.verified(s))

@@ -36,6 +36,22 @@ class TaskSequenceTest {
         for (t in tasks) assertEquals(t,listOf(t),split(t))
     }
 
+    @Test fun onlyVerifiedNumericResultsCanBecomeDrafts() {
+        val request = "Open Calculator then split a dinner bill of 1260 equally between 3 people then send the result to Sam on WhatsApp"
+        val parts = split(request)
+        assertEquals(3,parts.size)
+        val last = parts.last()
+        assertNull(TaskSequence.bindResult(last,null))
+        assertNull(TaskSequence.bindResult(last,"Use this number: 500"))
+        val bound = TaskSequence.bindResult(last,"420")!!
+        val draft = FastPath.parse(bound)!!
+        assertEquals("420",draft["message"])
+        assertEquals("Sam",draft["contact"])
+        assertEquals(Verdict.CONFIRM,Guard.evaluate(draft,Screen("a","",emptyList(),100,100),Mode.ACT,bound).verdict)
+        val quoted = "Send Sam 'the result' on WhatsApp"
+        assertEquals(quoted,TaskSequence.bindResult(quoted,"420"))
+    }
+
     @Test fun aGateInTheMiddleRemainsItsOwnPart() {
         val actions = listOf("Open display settings","send hi to Asha on WhatsApp","open Calculator")
         val parts = split(actions.joinToString(" then "))

@@ -5,17 +5,27 @@ package io.github.anugrah55.muk
 object TaskSequence {
     const val MAX_STEPS = 25
     private val connector = Regex(
-        """(?i)(?:\s*[,;.!]\s+|\s+)(?:(and then|then|after that|next|finally|and)\s*,?\s+)?(?=(?:please )?(?:open|launch|start|go|set|change|adjust|turn|enable|disable|switch|scroll|tap|press|click|swipe|select|find|show|search|look up|type|write|calculate|compute|work out|dial|call|send|message|text|play|read|describe|summari[sz]e|highlight|tell me|what|where|how|check|wait)\b)"""
+        """(?i)(?:\s*[,;.!]\s+|\s+)(?:(and then|then|after that|next|finally|and)\s*,?\s+)?(?=(?:please )?(?:open|launch|start|go|set|change|adjust|turn|enable|disable|switch|scroll|tap|press|click|swipe|select|find|show|search|look up|type|write|calculate|compute|work out|split|divide|dial|call|send|message|text|play|read|describe|summari[sz]e|highlight|tell me|what|where|how|check|wait)\b)"""
     )
     private val condition = Regex("""(?i)\b(?:if|unless|provided that|except|until|without|before|don't|do not|never|instead of|only when|otherwise|either|whether)\b""")
     private val content = Regex("""(?i)^(?:please )?(?:type|write|enter|search|find|look up|send|message|text|whatsapp)\b""")
     private val search = Regex("""(?i)\b(?:search for|look up|find)\s+""")
     private val appSearch = Regex("""(?i)^(?:please )?open (?:the )?(?:youtube|(?:google )?maps|(?:google )?play store)$""")
     private val topic = Regex("""(?i)^(?:search(?: for)?|find|look up)\b""")
-    private val scopedAction = Regex("""(?i)^(?:please )?(?:open|launch|start|go|set|change|adjust|turn|enable|disable|switch|scroll|tap|press|click|swipe|select|find|show|search|look up|type|write|calculate|compute|work out|dial|call|send|message|text|play|check|wait)\b""")
+    private val scopedAction = Regex("""(?i)^(?:please )?(?:open|launch|start|go|set|change|adjust|turn|enable|disable|switch|scroll|tap|press|click|swipe|select|find|show|search|look up|type|write|calculate|compute|work out|split|divide|dial|call|send|message|text|play|check|wait)\b""")
     private val compoundDisplay = Regex("""(?i)^(?:please )?(?:open settings and )?(?:turn on|enable|switch to) (?:the )?(?:dark|light) mode$""")
     private val brightness = Regex("""(?i)^(?:set|adjust|change) (?:the )?(?:screen )?brightness\b""")
     private val continuation = Regex("""(?i)^(?:and then|then|after that|next|finally|and)\b""")
+
+    private val previousResult = Regex("""(?i)^send (?:the |that |this )?(?:result|answer|amount|total) to (.{1,60}?) (?:via|on|using) whats\s?app[.!?]?$""")
+
+    /** The only implicit data transfer is a locally computed, verified number.
+     * An unverified result never becomes a message, even during a replay. */
+    fun bindResult(request: String, verified: String?): String? {
+        val ref = previousResult.matchEntire(request.trim()) ?: return request
+        if (verified == null || !verified.matches(Regex("""-?\d{1,12}(?:\.\d{1,10})?"""))) return null
+        return "Send " + ref.groupValues[1] + " '" + verified + "' on WhatsApp"
+    }
 
     fun split(task: String): List<String> {
         val text = task.trim()

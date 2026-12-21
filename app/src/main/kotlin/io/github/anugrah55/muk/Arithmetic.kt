@@ -10,8 +10,18 @@ data class Arithmetic(val expression: String, val answer: String) {
     companion object {
         const val PACKAGE = "com.sec.android.app.popupcalculator"
         private val request = Regex("""(?i)^(?:please )?(?:calculate|compute|work out) (\d{1,7}(?:\.\d{1,4})?)\s*(plus|minus|times|multiplied by|divided by|[x×+÷*/−-])\s*(\d{1,7}(?:\.\d{1,4})?)(?: (?:in|on|using) (?:the )?(?:samsung )?calculator(?: app)?)?[.!?]?$""")
+        private val split = Regex("""(?i)^(?:please )?(?:split|divide) (?:(?:a|an|our|the|my|this) )?(?:(?:(?:dinner|lunch|restaurant|food|taxi|cab|hotel|grocery) )?(?:bill|rent|fare|cost|total) (?:of |for )?)?(?:(?:₹|rs\.?|inr|£|€|\$)\s*)?(\d{1,7}(?:\.\d{1,2})?|\d{1,3}(?:,\d{3}){1,2}(?:\.\d{1,2})?)(?: (?:rupees?|dollars?|pounds?|euros?))?(?: (?:dinner|lunch|restaurant|taxi|cab|hotel))?(?: (?:bill|fare|rent|cost|total))?(?: evenly| equally)? (?:among|amongst|between|across|by) (\d{1,3}|two|three|four|five|six|seven|eight|nine|ten)(?: (?:people|persons|friends|ways|of us|roommates))?(?: evenly| equally)?(?: in (?:the )?calculator)?[.!?]?$""")
+        private val shares = listOf("zero","one","two","three","four","five","six","seven","eight","nine","ten")
+
         fun parse(task: String): Arithmetic? {
-            val match = request.matchEntire(task.trim()) ?: return null
+            val bill = split.matchEntire(task.trim())
+            val normalized = if (bill == null) task.trim() else {
+                val count = bill.groupValues[2].lowercase(Locale.ROOT)
+                val people = count.toIntOrNull() ?: shares.indexOf(count)
+                if (people !in 1..999) return null
+                "calculate " + bill.groupValues[1].replace(",","") + " divided by " + people
+            }
+            val match = request.matchEntire(normalized) ?: return null
             val (a,op,b) = match.destructured
             val x = a.toBigDecimal()
             val y = b.toBigDecimal()

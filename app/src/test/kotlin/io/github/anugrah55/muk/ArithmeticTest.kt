@@ -17,6 +17,21 @@ class ArithmeticTest {
     private val task = "Calculate 23 times 7 in Calculator"
     private val plan = Arithmetic.parse(task)!!
 
+    @Test fun splitAmountsAreCheckedAgainstTheActualDisplayedResult() {
+        for (task in listOf("Split a dinner bill of 1260 equally between 3 people",
+                "Divide ₹1,260 across three friends", "split our rent of 1260 among 3 of us",
+                "Split the 1260 bill evenly by three")) {
+            val share = Arithmetic.parse(task)!!
+            assertEquals("1260/3",share.expression)
+            assertEquals("420",share.answer)
+            assertFalse(share.verified(calculator("Calculator input field 420")))
+            assertTrue(share.verified(calculator("420 Calculation result")))
+        }
+        assertNull(Arithmetic.parse("Split 880 between 0 people"))
+        assertNull(Arithmetic.parse("Split 1,2 between two friends"))
+        assertNull(Arithmetic.parse("Split 100 between three people and pay them"))
+    }
+
     @Test fun guardRequiresTheActualCalculatorAnswer() {
         val first = calculator("Calculator input field 2")
         assertNotNull(GoalCheck.unmet(task,first))

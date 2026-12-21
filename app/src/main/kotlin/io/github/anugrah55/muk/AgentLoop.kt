@@ -19,6 +19,7 @@ class RunReport(val options: RunOptions) {
     var planningRounds = 0
     var continuation: String? = null
     var goalVerified = false
+    var verifiedNumber: String? = null
     fun include(part: RunReport, elapsedMs: Long) {
         parts += PartTiming(parts.size+1, part.status, part.steps.size, part.requests.size, elapsedMs, part.replay)
         if (firstAction == null) firstAction = part.firstAction
@@ -96,12 +97,18 @@ class AgentLoop(private val service: MukService) {
             return
         }
         val outcomes = mutableListOf<String>()
-        for ((i,goal) in goals.withIndex()) {
+        var priorNumber: String? = null
+        for ((i,request) in goals.withIndex()) {
             coroutineContext.ensureActive()
             val remaining = TaskSequence.MAX_STEPS - maxOf(report.steps.size, report.planningRounds)
             if (remaining <= 0) {
                 report.finish("limit","Completed $i of " + goals.size + " parts. Reached the run limit.")
                 report.continuation = goals.drop(i).joinToString(" then ")
+                return
+            }
+            val goal = TaskSequence.bindResult(request,priorNumber)
+            if (goal == null) {
+                report.finish("handoff","I couldn’t verify the result to share. Nothing was sent.")
                 return
             }
             val part = RunReport(options.copy(task = goal, mode = Guard.mode(goal)))
@@ -138,6 +145,7 @@ class AgentLoop(private val service: MukService) {
                     report.continuation = goals.drop(i).joinToString(" then ")
                 return
             }
+            priorNumber = part.verifiedNumber
             outcomes += part.summary
         }
         report.finish("done", "Completed " + goals.size + " parts.\n" +
@@ -162,6 +170,7 @@ class AgentLoop(private val service: MukService) {
         private var requested = false
         private var noImage = false
         private var canAskForImage = false
+        private var challengedCompletion = false
         private val running get() = report.status == "running" && report.steps.size < budget
 
         suspend fun execute() {
@@ -350,6 +359,7 @@ class AgentLoop(private val service: MukService) {
             val summary = GoalCheck.verified(task,screen) ?: return false
             recording.last = screen
             report.goalVerified = true
+            report.verifiedNumber = math?.takeIf { it.verified(screen) }?.answer
             report.finish("done",summary)
             return true
         }
@@ -438,6 +448,16 @@ class AgentLoop(private val service: MukService) {
                 return false
             }
             if (a.tool == "done" && o.mode == Mode.ACT) {
+                val unsupported = GoalCheck.unproven(task,a["summary"],report.steps)
+                if (unsupported != null) {
+                    if (challengedCompletion) report.finish("handoff","I couldn’t verify that change. Please check the screen.")
+                    else {
+                        challengedCompletion = true
+                        history += unsupported
+                        if (canAskForImage && GoalCheck.visualTarget(task)) requested = true
+                    }
+                    return false
+                }
                 val unmet = GoalCheck.unmet(task, screen)
                 if (unmet != null) {
                     if (unmet in history) report.finish("handoff", "I could not verify every change. $unmet")
