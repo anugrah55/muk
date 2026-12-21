@@ -121,7 +121,7 @@ class Pill(private val service: MukService) {
     fun keepGuideClear(bounds: Box) {
         if (!attached) return
         row.post {
-            if (attached && shown in setOf("idle", "result")) {
+            if (attached && shown in setOf("idle", "result", "active")) {
                 positionSaved = false
                 move(params.x, if (bounds.y < area.height()/2) area.height()-d(178) else d(18))
             }
@@ -236,6 +236,8 @@ class Pill(private val service: MukService) {
         icon(R.drawable.ic_stop, "Dismiss", true) { dismiss() }
         show()
     }
+
+    fun readAnswer(caption: String) = expand("Last result",caption)
 
     fun status(state: String, caption: String, finished: Boolean = false) {
         val longAnswer = finished && (caption.length > 100 || caption.count { it == '\n' } >= 3)

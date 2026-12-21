@@ -9,7 +9,7 @@ import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.*
 import java.util.Locale
 
-/** Main-thread, single-utterance recognition. No continuous microphone, wake word or audio files. */
+/** A single Android utterance. Hands-free turns are scheduled by MukService. */
 class Voice(private val service: MukService) {
     private var recognizer: SpeechRecognizer? = null
     private var timer: Job? = null
@@ -17,6 +17,8 @@ class Voice(private val service: MukService) {
     private var ttsReady = false
     private var queued: String? = null
     private var token = 0
+    private var delivered = 0L
+    val replying get() = queued != null || now()-delivered < 300 || tts?.isSpeaking == true
     var confidence: Float? = null
         private set
     val listening get() = recognizer != null
@@ -34,7 +36,9 @@ class Voice(private val service: MukService) {
         language: String = SpeechSupport.language(service),
         useHints: Boolean = true,
         segmentedInput: Boolean = false,
-        practice: Boolean = false
+        practice: Boolean = false,
+        beginning: () -> Unit = {},
+        onQuiet: (() -> Unit)? = null
     ) {
         cancel()
         confidence = null
@@ -56,6 +60,12 @@ class Voice(private val service: MukService) {
             cancel()
             onError(message)
         }
+        fun quiet() {
+            if (token != mine) return
+            if (onQuiet == null) return fail("I didn’t hear a task.")
+            cancel()
+            onQuiet()
+        }
         try {
             val speech = if (local) SpeechRecognizer.createOnDeviceSpeechRecognizer(service)
                 else SpeechRecognizer.createSpeechRecognizer(service)
@@ -72,7 +82,7 @@ class Voice(private val service: MukService) {
                         addAll(service.muk.library.names.hints)
                     })
                 }
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !decisionOnly && (!localOnly || audio != null || practice))
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !decisionOnly)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 if (audio != null && android.os.Build.VERSION.SDK_INT >= 33) {
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, audio)
@@ -86,7 +96,7 @@ class Voice(private val service: MukService) {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (mine == token) { DebugHooks.voice("ready local=$local"); ready() }
                 }
-                override fun onBeginningOfSpeech() = Unit
+                override fun onBeginningOfSpeech() { if (mine == token) beginning() }
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() {
@@ -98,6 +108,8 @@ class Voice(private val service: MukService) {
                 override fun onError(error: Int) {
                     if (token != mine) return
                     DebugHooks.voice("error=$error")
+                    if (onQuiet != null && error in setOf(SpeechRecognizer.ERROR_NO_MATCH,
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY)) return quiet()
                     fail(when (error) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone unavailable. Check permissions or use typing."
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn’t catch that. Try again or type."
@@ -129,13 +141,13 @@ class Voice(private val service: MukService) {
                     // Some on-device recognizers finish with an empty Bundle after multiple identical
                     // partials. Wait for both end-of-speech and the final callback. Never infer consent.
                     val stableTask = partial.takeIf {
-                        !decisionOnly && endedAt > 0 && repeats >= 2 && (!localOnly || audio != null || practice)
+                        !decisionOnly && endedAt > 0 && repeats >= 2 && (!localOnly || audio != null || practice || onQuiet != null)
                     }
                     // Only the top final hypothesis may authorize a decision.
                     val result = alternatives?.firstOrNull()?.trim()?.takeIf(String::isNotBlank) ?: stableTask
                     DebugHooks.voice("final alternatives=" + alternatives.orEmpty().size + " partialFallback=" +
                         (result != null && alternatives?.firstOrNull().isNullOrBlank()))
-                    if (result.isNullOrEmpty()) return fail("I didn’t hear a task.")
+                    if (result.isNullOrEmpty()) return quiet()
                     val end = endedAt.takeIf { it > 0 } ?: now()
                     DebugHooks.voice("final local=$local endCallback=" + (endedAt > 0) + " finalDelayMs=" + (now()-end))
                     cancel()
@@ -152,7 +164,7 @@ class Voice(private val service: MukService) {
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
             speech.startListening(request)
-            timer = service.scope.launch { delay(25000); fail("Listening timed out. Try again.") }
+            timer = service.scope.launch { delay(25000); quiet() }
         } catch (_: Exception) { fail("Could not start speech. Try typing.") }
     }
 
@@ -170,11 +182,11 @@ class Voice(private val service: MukService) {
         if (!service.muk.prefs.getBoolean("speak", false) || text.isBlank() || service.locked) return
         queued = text.take(1400)
         if (ttsReady) { deliver(); return }
-        if (tts != null) return
+        if (tts != null) { queued = null; return }
         tts = TextToSpeech(service) { code ->
             service.scope.launch {
                 val engine = tts ?: return@launch
-                if (code != TextToSpeech.SUCCESS) { DebugHooks.voice("tts init failed"); return@launch }
+                if (code != TextToSpeech.SUCCESS) { queued = null; DebugHooks.voice("tts init failed"); return@launch }
                 ttsReady = selectEmbeddedVoice(engine)
                 DebugHooks.voice("embeddedTts=$ttsReady")
                 if (ttsReady) deliver() else queued = null
@@ -195,11 +207,14 @@ class Voice(private val service: MukService) {
     private fun deliver() {
         val text = queued ?: return
         queued = null
-        if (!listening && !service.locked && tts?.voice?.isNetworkConnectionRequired == false)
+        if (!listening && !service.locked && tts?.voice?.isNetworkConnectionRequired == false) {
+            delivered = now()
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "muk-reply")
+        }
     }
     fun silence() {
         queued = null
+        delivered = 0L
         tts?.stop()
     }
     fun close() {
@@ -213,6 +228,8 @@ class Voice(private val service: MukService) {
 
 object VoiceDecision {
     fun command(text: String) = text.lowercase(Locale.ROOT).trim().trimEnd('.', '!', '?')
+    fun stop(text: String) = command(text) in setOf("stop", "stop listening", "stop muk", "muk stop",
+        "stop listening please", "please stop listening", "that's all", "that’s all", "that is all", "end session")
     fun answer(text: String): Boolean? = when (command(text)) {
         "yes", "confirm", "yes confirm" -> true
         "no", "cancel", "stop" -> false

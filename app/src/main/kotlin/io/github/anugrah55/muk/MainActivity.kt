@@ -131,7 +131,7 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                         Hero("Voice & safety", "Stay in reach", "Allow the microphone for voice tasks and notifications for a Stop button outside the app. Typing works without the microphone.")
                         Panel {
                             Title(if (offline) "On-device speech available" else "Use typing for privacy")
-                            Detail(if (offline) "Speech recognition can run on this phone."
+                            Detail(if (offline) "Voice tasks run with offline speech. After a task, say the next one when Listening appears. Say Stop or press volume down to end. You can change this in Settings."
                                 else "No on-device recognizer detected. The system recognizer may send audio to Google or Samsung. It stays off unless you opt in.")
                             if (offline) Destination("Speech language") { open(10) }
                             if (!microphone) FilledTonalButton({ permission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
@@ -181,6 +181,8 @@ fun Context.granted(permission: String) = checkSelfPermission(permission) == Pac
                             Preference("images", "Always send screenshot", "Include a marked image on model calls when available. It can expose private details. Shortcuts stay local.")
                             Preference("steps", "Step by step", "Review each proposed action before it runs.")
                             if (offline) Destination("Speech language") { open(10) }
+                            if (offline) Preference("handsFree", "Keep listening",
+                                "After a voice task, listen for another one on this device. Say Stop, press volume down or lock the phone to end.", true)
                             Preference("speak", "Speak replies", "Uses an installed offline voice only.")
                             if (!offline) Preference("systemSpeech", "Use system speech", "Google or Samsung may receive audio. Turn this off to type only.")
                             if (!microphone) OutlinedButton({ permission.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }

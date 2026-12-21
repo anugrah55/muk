@@ -75,5 +75,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
     Toggle(name, value, description) {
         value = it
         prefs.edit().putBoolean(key, it).apply()
+        if (key == "handsFree" && !it) MukService.connected.value?.endHandsFree()
     }
 }

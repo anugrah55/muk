@@ -24,7 +24,7 @@ object SpokenCommand {
     /** Only an explicit choice to review transcripts opens the keyboard. A completed
      * command goes straight into the same gated executor used for typed tasks. */
     fun route(text: String, question: Boolean, confidence: Float?, review: Boolean, names: VoiceNames): Route {
-        if (VoiceDecision.command(text) == "stop") return Route.STOP
+        if (VoiceDecision.stop(text)) return Route.STOP
         if (Guard.secretText(text)) return Route.RUN // immediate local handoff
         if (review) return Route.EDIT
         if (needsReview(text,question,null)) return Route.REPEAT

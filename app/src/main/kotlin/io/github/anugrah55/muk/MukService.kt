@@ -34,7 +34,11 @@ class MukService : AccessibilityService() {
     private var current: RunReport? = null
     private var captionDraft: String? = null
     val lastReport = MutableStateFlow<RunReport?>(null)
-    val running get() = job?.isActive == true || voice.listening
+    private val session = VoiceSession()
+    private var rearm: Job? = null
+    private var lastAnswer: String? = null
+    private val busy get() = job?.isActive == true || voice.listening
+    val running get() = busy || session.active || rearm?.isActive == true
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -73,20 +77,88 @@ class MukService : AccessibilityService() {
     fun startPreferred() {
         if (muk.prefs.getBoolean("preferVoice", false)) listen() else pill.input()
     }
-    fun listen(repeating: Boolean = false) {
-        if (running || locked || !muk.prefs.getBoolean("ready", false)) return
+    fun listen() {
+        if (running || locked || consent.waiting || !muk.prefs.getBoolean("ready", false)) return
+        session.start(voice.onDevice, muk.prefs.getBoolean("handsFree", true))
         voice.silence()
         muk.prefs.edit().putBoolean("preferVoice", true).apply()
         notification.show()
+        captureTask()
+    }
+
+    fun endHandsFree() {
+        if (session.active) stop("settings")
+    }
+
+    private fun endSession() {
+        session.end()
+        rearm?.cancel()
+        rearm = null
+        lastAnswer = null
+        notification.hide()
+    }
+
+    private fun nextTurn(waitMs: Long = 0, repeating: Boolean = false) {
+        val ticket = session.ticket()
+        val previous = job
+        rearm?.cancel()
+        rearm = scope.launch {
+            // Defer until the previous task's finally block or recognition callback returns.
+            yield()
+            previous?.join()
+            if (waitMs > 0) delay(waitMs)
+            if (voice.replying) {
+                if (withTimeoutOrNull(30_000) { while (voice.replying) delay(60); true } != true) {
+                    stop("reply timeout")
+                    return@launch
+                }
+                delay(120)
+            }
+            if (!session.valid(ticket)) return@launch
+            if (locked || busy || consent.waiting || !voice.onDevice ||
+                !muk.prefs.getBoolean("handsFree", true) || !muk.prefs.getBoolean("ready", false)) {
+                stop("session ended")
+                return@launch
+            }
+            rearm = null
+            captureTask(repeating, followUp = true)
+        }
+    }
+
+    private fun captureTask(repeating: Boolean = false, followUp: Boolean = false) {
         captionDraft = null
-        val message = if (voice.onDevice) "On device · Tap words to edit" else "System speech may send audio off this phone"
+        val message = when {
+            !voice.onDevice -> "System speech may send audio off this phone"
+            session.active -> "On device · Say Stop to finish"
+            else -> "On device · Tap words to edit"
+        }
+        val caption = lastAnswer ?: message
+        val started = now()
         if (repeating) pill.status("Say that again", "Please repeat the whole task")
-        else pill.status("Listening", message)
-        startWarmup()
+        else pill.status(if (followUp) "Getting ready" else "Listening", caption)
+        var warmed = false
+        fun warm() {
+            if (!warmed) { startWarmup(); warmed = true }
+        }
+        if (!followUp) warm()
+        fun failed(message: String) {
+            captionDraft = null
+            clearWarmup()
+            endSession()
+            pill.status("Voice", message, true)
+        }
+        val quiet: (() -> Unit)? = if (!session.active) null else ({
+            clearWarmup()
+            captionDraft = null
+            val retry = session.retryDelay(now()-started)
+            if (retry == null) failed("The microphone is busy. Please try again.")
+            else nextTurn(retry)
+        })
         var question = false
         voice.capture(onPartial = { partial ->
-            if (VoiceDecision.command(partial) == "stop") stop("speech")
+            if (VoiceDecision.stop(partial)) stop("speech")
             else {
+                warm()
                 if (Guard.mode(partial) != Mode.ACT) question = true
                 captionDraft = SpokenCommand.clean(partial).takeUnless(Guard::secretText)
                 pill.status("Listening", captionDraft ?: "[private]")
@@ -94,7 +166,9 @@ class MukService : AccessibilityService() {
             }
         }, onFinal = { text, end ->
             preparing?.cancel()
-            if (VoiceDecision.command(text) == "stop") stop("speech")
+            session.heard()
+            lastAnswer = null
+            if (VoiceDecision.stop(text)) stop("speech")
             else {
                 val task = SpokenCommand.clean(text)
                 captionDraft = task.takeUnless(Guard::secretText)
@@ -107,24 +181,32 @@ class MukService : AccessibilityService() {
                     SpokenCommand.Route.REPEAT -> {
                         clearWarmup()
                         captionDraft = null
-                        if (!repeating && voice.onDevice && !locked) listen(repeating = true)
-                        else {
-                            notification.hide()
-                            pill.status("Voice", "I’m unsure what you meant. Try saying the full task again.", true)
-                        }
+                        if (session.active) {
+                            pill.status("Say that again","Please repeat the whole task")
+                            nextTurn(150, repeating = true)
+                        } else if (!repeating && voice.onDevice && !locked) captureTask(repeating = true)
+                        else failed("I’m unsure what you meant. Try saying the full task again.")
                     }
                 }
             }
-        }, onError = {
-            captionDraft = null
-            clearWarmup()
-            notification.hide()
-            pill.status("Voice", it, true)
-        })
+        }, onError = ::failed, onQuiet = quiet, localOnly = followUp || session.active,
+            beginning = ::warm, ready = {
+                if (followUp && !repeating) {
+                    DebugHooks.voice("follow-up ready")
+                    pill.status(if (lastAnswer == null) "Listening" else "Listening · Tap for result",caption)
+                }
+            })
     }
 
     fun editSpeech() {
-        val draft = captionDraft ?: return
+        val draft = captionDraft
+        if (draft == null) {
+            val answer = lastAnswer ?: return
+            if (consent.waiting || locked || job?.isActive == true) return
+            stop("read")
+            pill.readAnswer(answer)
+            return
+        }
         if (consent.waiting || locked) return
         val previous = job
         stop("edit")
@@ -161,7 +243,7 @@ class MukService : AccessibilityService() {
         fun listenForDecision() {
             if (!consent.waiting || voice.listening || locked) return
             voice.capture(
-                onPartial = { if (VoiceDecision.command(it) == "stop") stop("speech") },
+                onPartial = { if (VoiceDecision.stop(it)) stop("speech") },
                 onFinal = { answer, _ ->
                     val yes = VoiceDecision.answer(answer)
                     if (yes != null) consent.answer(yes)
@@ -187,8 +269,10 @@ class MukService : AccessibilityService() {
     }
 
     fun begin(options: RunOptions, fromInput: Boolean = false) {
-        if (running || consent.waiting || options.task.isBlank() || locked) return
+        if (busy || consent.waiting || (session.active && !options.spoken)) return
+        if (options.task.isBlank() || locked) { stop("unavailable"); return }
         if (!muk.prefs.getBoolean("ready", false) || muk.providers.active().isEmpty()) {
+            endSession()
             pill.status("Setup needed", "Open .muk to finish setup.", true)
             return
         }
@@ -237,8 +321,13 @@ class MukService : AccessibilityService() {
                 if (current === report) {
                     current = null
                     captionDraft = null
-                    notification.hide()
-                    if (report.status == "cancelled" || locked ||
+                    val resume = session.canResume(options.spoken,options.eval,report.status,locked) &&
+                        report.continuation == null && muk.prefs.getBoolean("handsFree", true)
+                    if (!resume) endSession()
+                    if (resume) {
+                        lastAnswer = report.summary
+                        pill.status("Done",report.summary)
+                    } else if (report.status == "cancelled" || locked ||
                         report.status == "done" && report.steps.lastOrNull()?.tool == "highlight" && !report.imageUnavailable)
                         pill.idle()
                     else pill.status(when (report.status) {
@@ -248,6 +337,7 @@ class MukService : AccessibilityService() {
                     }, report.summary + if (report.continuation != null) "\nOpen .muk to continue remaining steps." else "", true)
                     report.highlighted?.let(pill::keepGuideClear)
                     if (!report.options.eval && report.status in setOf("done","ask","handoff")) voice.speak(report.summary)
+                    if (resume) nextTurn()
                 }
                 lastReport.value = report
                 DebugHooks.report(report)
@@ -270,6 +360,7 @@ class MukService : AccessibilityService() {
         val started = now()
         captionDraft = null
         val wasActive = running || consent.waiting
+        endSession()
         job?.cancel()
         clearWarmup()
         voice.cancel()
@@ -294,6 +385,7 @@ class MukService : AccessibilityService() {
     override fun onInterrupt() = stop("interrupt")
     private fun shutdown() {
         if (connected.value === this) connected.value = null
+        endSession()
         scope.cancel()
         clearWarmup()
         voice.close()
