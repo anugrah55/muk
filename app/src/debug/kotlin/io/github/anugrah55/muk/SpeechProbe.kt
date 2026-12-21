@@ -32,14 +32,15 @@ object SpeechProbe {
         } finally { engine.stop(); engine.shutdown() }
     }
 
-    fun run(service: MukService, expected: String, decisionOnly: Boolean) {
+    fun run(service: MukService, expected: String, decisionOnly: Boolean, listenOnly: Boolean,
+            language: String?, hints: Boolean, segments: Boolean) {
         if (service.running || android.os.Build.VERSION.SDK_INT < 33 || !service.voice.onDevice) return
         val input = File(service.filesDir, "test-phrase.pcm")
         if (input.length() !in 4000..480000) return
         val (read, write) = ParcelFileDescriptor.createPipe()
         val ready = CompletableDeferred<Unit>()
         val end = java.util.concurrent.atomic.AtomicLong(0L)
-        if (!decisionOnly) service.startWarmup()
+        if (!decisionOnly && !listenOnly) service.startWarmup()
         val producer = service.scope.launch(Dispatchers.IO) {
             runCatching {
                 withTimeoutOrNull(1500) { ready.await() }
@@ -76,7 +77,10 @@ object SpeechProbe {
                 Log.i("MukVoice", "fixture match=$match finalAfterAudioMs=" + (now()-stop) +
                     " endpointAfterAudioMs=" + (time-stop))
                 finish()
-                if (decisionOnly) {
+                if (listenOnly) {
+                    // Synthetic input only. Keep the recognized words out of logcat.
+                    service.pill.status("Heard offline", Redact.safe(heard), true)
+                } else if (decisionOnly) {
                     // Isolated diagnostic. Never touch the real approval state or start an action.
                     Log.i("MukVoice", "decisionOnly match=" +
                         (VoiceDecision.answer(heard) == VoiceDecision.answer(expected)) +
@@ -96,9 +100,11 @@ object SpeechProbe {
                 service.pill.idle()
             },
             localOnly = true, audio = read, decisionOnly = decisionOnly, ready = { ready.complete(Unit) },
+            language = language?.takeIf { it in setOf("en-US","en-IN","en-GB") } ?: SpeechSupport.language(service),
+            useHints = hints, segmentedInput = segments && listenOnly,
             // The recognizer detected the endpoint. Stop supplying synthetic silence now,
             // just as a microphone source stops recording the utterance.
-            endpoint = { if (!decisionOnly && end.get() > 0) producer.cancel() }
+            endpoint = { if (!decisionOnly && !(listenOnly && segments) && end.get() > 0) producer.cancel() }
         )
     }
 }
