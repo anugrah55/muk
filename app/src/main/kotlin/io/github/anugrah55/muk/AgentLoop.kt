@@ -93,6 +93,11 @@ class AgentLoop(private val service: MukService) {
             val local = FastPath.parse(task, preferences)?.takeIf {
                 !o.cloud || it.tool in setOf("whatsapp", "dial", "alarm", "timer")
             }
+            if (local == null && o.mode == Mode.ACT && MessageCommand.requested(task.trim())) {
+                // Don't upload an ambiguous recipient or draft to ask a model to guess it.
+                report.finish("handoff", "Please use “Send hi to [name] on WhatsApp” or “Send [name] saying [message] on WhatsApp”.")
+                return
+            }
             perform(local)
             val key = pattern ?: return
             if (useMemory && !report.replay) {

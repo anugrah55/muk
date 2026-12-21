@@ -35,6 +35,26 @@ class FastPathTest {
         assertEquals(Verdict.CONFIRM, Guard.evaluate(msg, Screen("a", "", emptyList(),100,100), Mode.ACT, "Send").verdict)
     }
 
+    @Test fun conversationalDraftsKeepTheirLiteralRecipientAndNeedReview() {
+        val simple = Act("whatsapp","contact" to "Asha","message" to "hi")
+        for (phrase in listOf("send hi to Asha on WhatsApp","Send 'hi' to Asha using Whats App",
+            "Send Asha hi via WhatsApp","Send Asha saying hi on WhatsApp",
+            "Send a WhatsApp message to Asha saying hi", "WhatsApp Asha: hi")) {
+            assertEquals(phrase,simple,parse(phrase))
+            assertEquals(Verdict.CONFIRM, Guard.evaluate(simple, Screen("a","",emptyList(),10,10),Mode.ACT,phrase).verdict)
+        }
+        assertEquals(Act("whatsapp","contact" to "Asha Rao","message" to "Come to the club"),
+            parse("Send Come to the club to Asha Rao on WhatsApp"))
+        assertEquals(Act("whatsapp","contact" to "Sam Jones","message" to "I'm late"),
+            parse("Send Sam Jones saying I'm late on WhatsApp"))
+        assertNull(parse("Send a message to Asha on WhatsApp"))
+        assertNull(parse("Send a photo on WhatsApp"))
+        assertNull(parse("Send hi to Sam then pay him on WhatsApp"))
+        assertNull(parse("Send hi to Asha"))
+        assertNull(parse("Send hi to Sam on Telegram"))
+        assertTrue(MessageCommand.requested("Please send a message to Asha on WhatsApp"))
+    }
+
     @Test fun tomorrowMustBeADateAndNeverAWeekdayRepeat() {
         val alarm = parse("Set an alarm for 6:30 am tomorrow")!!
         val before = LocalDateTime.of(2026,12,21,1,5)

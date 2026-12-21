@@ -6,8 +6,6 @@ import java.util.Locale
 object FastPath {
     private val alarm = Regex("""(?i)^(?:set|create|add)(?: an?| the)? alarm(?: for| at)? (?:tomorrow(?: at)? )?(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?( tomorrow)?$""")
     private val timer = Regex("""(?i)^(?:set|start|create)(?: a)? (?:timer(?: for)? )?(\d+)[ -]?(second|minute|hour|sec|min|hr)s?(?: timer)?$""")
-    private val contact = Regex("""(?i)^(?:send|message|text)\s+(.{1,60}?)\s+['"“‘](.{1,1200})['"”’](?:\s+(?:on|via|using)\s+whats\s?app)?$""")
-    private val contactFirst = Regex("""(?i)^(?:whats\s?app|send a whats\s?app message to)\s+(.+?)(?:\s*:\s*|\s+['"“‘])(.+?)['"”’]?$""")
     private val search = Regex("""(?i)^(?:open )?(youtube|(?:the )?(?:google )?play store|(?:google )?maps)(?:(?: and)?(?: search(?: for)?| find| look up)| for) (.+)$""")
     private val searchLast = Regex("""(?i)^(?:search(?: for)?|find|look up) (.+) (?:on|in) (youtube|(?:the )?(?:google )?play store|(?:google )?maps)$""")
     private val setting = Regex("""(?i)^(?:open|show|go to|take me to)(?: the)? (wi-?fi|wi fi|bluetooth|display|sound|network|apps|notifications?|battery|storage|date|location|accessibility)(?: settings| page)?$""")
@@ -20,17 +18,13 @@ object FastPath {
         if (Guard.mode(task) != Mode.ACT || Guard.secretText(task)) return null
         val text = task.trim().replace(Regex("(?i)^(please |could you |can you )+"), "").trimEnd('.', '!', '?')
         val lower = text.lowercase(Locale.ROOT)
-        val msg = contact.matchEntire(text) ?: contactFirst.matchEntire(text)
-        if (msg != null && (lower.replace(" ", "").contains("whatsapp") ||
-                instructions.contains("use whatsapp", true))) {
-            var target = msg.groupValues[1].trim()
-            val alias = Regex("(?i)(?:^|[.,;\\n]\\s*)" + Regex.escape(target) + " is saved as ([^.,;\\n]+)")
-                .find(instructions)
-            if (alias != null) target = alias.groupValues[1].trim()
-            return Act("whatsapp", "contact" to target, "message" to msg.groupValues[2])
-        }
+        MessageCommand.parse(text, instructions)?.let { return it }
         if (compound.containsMatchIn(text)) return null
-        alarm.matchEntire(text)?.let { m ->
+        val alarmText = text.replace(Regex("""(?i)(\d) tomorrow morning$"""), "$1 am tomorrow")
+            .replace(Regex("""(?i)(\d) in the morning$"""), "$1 am")
+            .replace(Regex("""(?i)(\d) tomorrow evening$"""), "$1 pm tomorrow")
+            .replace(Regex("""(?i)(\d) in the evening$"""), "$1 pm")
+        alarm.matchEntire(alarmText)?.let { m ->
             val raw = m.groupValues[1].toInt()
             val min = m.groupValues[2].toIntOrNull() ?: 0
             val whenAm = m.groupValues[3].lowercase(Locale.ROOT)

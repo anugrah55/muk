@@ -15,6 +15,22 @@ class SpokenCommandTest {
         }
     }
 
+    @Test fun onlyRepairsBrightnessQuestionsAndNeverGuessesAnAlarm() {
+        assertEquals("where do I adjust brightness",SpokenCommand.clean("where do I just brightness"))
+        assertEquals(Mode.GUIDE,Guard.mode(SpokenCommand.clean("Where can I just my brightness?")))
+        val draft = "Send where do I just brightness to John on WhatsApp"
+        assertEquals(draft,SpokenCommand.clean(draft))
+        for (s in listOf("Set an alarm the second the em tomorrow", "Set an alarm for 6:30 and tomorrow",
+                "set an alarm for 6:30 tomorrow","set a timer"))
+            assertTrue(s,SpokenCommand.needsReview(s,false,null))
+        for (s in listOf("Set an alarm for 6:30 a.m. tomorrow", "Set an alarm for 6:30 tomorrow morning",
+                "Set an alarm for tomorrow at 6:30 in the morning")) {
+            assertFalse(s,SpokenCommand.needsReview(s,false,null))
+            assertEquals("6",FastPath.parse(s)?.get("hour"))
+            assertEquals("true",FastPath.parse(s)?.get("tomorrow"))
+        }
+    }
+
     @Test fun avoidsGuessingWhenTheBeginningOfAQuestionIsLost() {
         assertTrue(SpokenCommand.needsReview("I just brightness", false, null))
         assertTrue(SpokenCommand.needsReview("open settings", true, null))
