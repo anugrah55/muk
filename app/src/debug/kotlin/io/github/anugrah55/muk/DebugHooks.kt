@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 object DebugHooks {
+    internal var turns: TurnSource? = null
     @androidx.compose.runtime.Composable fun Panel() = DebugPanel.Controls()
     fun stop() = DebugPanel.cancel()
     fun event(message: String) { Log.i("MukStep", message) }

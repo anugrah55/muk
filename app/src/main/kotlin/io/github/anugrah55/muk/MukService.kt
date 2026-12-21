@@ -103,6 +103,7 @@ class MukService : AccessibilityService() {
 
     private fun endSession() {
         session.end()
+        DebugHooks.turns?.close()
         rearm?.cancel()
         rearm = null
         lastAnswer = null
@@ -137,6 +138,9 @@ class MukService : AccessibilityService() {
     }
 
     private fun captureTask(repeating: Boolean = false, followUp: Boolean = false, localStart: Boolean = false) {
+        val source = DebugHooks.turns
+        val fixture = source?.next()
+        if (source != null && fixture == null) { stop("end fixture"); return }
         captionDraft = null
         val message = when {
             !voice.onDevice -> "System speech may send audio off this phone"
@@ -159,6 +163,7 @@ class MukService : AccessibilityService() {
             pill.status("Voice", message, true)
         }
         val quiet: (() -> Unit)? = if (!session.active) null else ({
+            fixture?.close()
             clearWarmup()
             captionDraft = null
             val retry = session.retryDelay(now()-started)
@@ -177,6 +182,11 @@ class MukService : AccessibilityService() {
             }
         }, onFinal = { text, end ->
             preparing?.cancel()
+            fixture?.close()
+            if (fixture != null && Apps.normalize(text) != Apps.normalize(fixture.expected)) {
+                stop("fixture mismatch")
+                return@capture
+            }
             session.heard()
             lastAnswer = null
             if (VoiceDecision.stop(text)) stop("speech")
@@ -187,7 +197,7 @@ class MukService : AccessibilityService() {
                         muk.prefs.getBoolean("reviewSpeech",false), muk.library.names)) {
                     SpokenCommand.Route.STOP -> stop("speech")
                     SpokenCommand.Route.EDIT -> editSpeech()
-                    SpokenCommand.Route.RUN -> begin(RunOptions(task, started = end, spoken = true,
+                    SpokenCommand.Route.RUN -> begin(RunOptions(task, eval = fixture != null, memory = fixture == null, started = end, spoken = true,
                         finalDelayMs = (now()-end).coerceAtLeast(0)))
                     SpokenCommand.Route.REPEAT -> {
                         clearWarmup()
@@ -201,7 +211,9 @@ class MukService : AccessibilityService() {
                 }
             }
         }, onError = ::failed, onQuiet = quiet, localOnly = localStart || followUp || session.active,
+            audio = fixture?.audio, segmentedInput = fixture != null, endpoint = { fixture?.endpoint() },
             beginning = ::warm, ready = {
+                fixture?.ready()
                 if (followUp && !repeating) {
                     DebugHooks.voice("follow-up ready")
                     pill.status(if (lastAnswer == null) "Listening" else "Listening · Tap for result",caption)
@@ -332,7 +344,8 @@ class MukService : AccessibilityService() {
                 if (current === report) {
                     current = null
                     captionDraft = null
-                    val resume = session.canResume(options.spoken,options.eval,report.status,locked) &&
+                    val resume = session.canResume(options.spoken,options.eval && DebugHooks.turns == null,
+                        report.status,locked) &&
                         report.continuation == null && muk.prefs.getBoolean("handsFree", true)
                     if (!resume) endSession()
                     if (resume) {
@@ -363,6 +376,7 @@ class MukService : AccessibilityService() {
     }
 
     fun stopEvaluation(ticket: String?) {
+        if (DebugHooks.turns != null && ticket == null) { stop("adb"); return }
         val options = current?.options ?: return
         if (options.eval && (ticket == null || ticket == options.ticket)) stop("adb")
     }

@@ -1,6 +1,7 @@
 package io.github.anugrah55.muk
 
 internal object DebugHooks {
+    val turns: TurnSource? get() = null
     @androidx.compose.runtime.Composable fun Panel() = Unit
     fun stop() = Unit
     fun event(message: String) = Unit

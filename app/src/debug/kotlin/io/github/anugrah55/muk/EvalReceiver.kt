@@ -15,6 +15,10 @@ class EvalReceiver : BroadcastReceiver() {
             return
         }
         if (intent.getBooleanExtra("stop", false)) { service.stopEvaluation(intent.getStringExtra("ticket")); return }
+        if (intent.getBooleanExtra("voiceSequence",false)) {
+            SequenceProbe.start(service)
+            return
+        }
         val text = intent.getStringExtra("task") ?: intent.getStringExtra("encoded")?.let {
             runCatching { String(Base64.decode(it, Base64.URL_SAFE)) }.getOrNull()
         } ?: return

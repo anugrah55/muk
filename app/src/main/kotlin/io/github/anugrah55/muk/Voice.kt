@@ -129,6 +129,7 @@ class Voice(private val service: MukService) {
                     if (mine != token || !(decisionOnly || segmentedInput)) return
                     val text = if (decisionOnly) segments.singleOrNull() else segments.joinToString(" ").trim()
                     DebugHooks.voice("finished segments=" + segments.size)
+                    if (text.isNullOrBlank() && onQuiet != null && !decisionOnly) return quiet()
                     if (text.isNullOrBlank()) return fail(if (decisionOnly) "Say yes or no once, or tap the button." else "No final speech segment.")
                     val end = endedAt.takeIf { it > 0 } ?: now()
                     cancel()
