@@ -54,7 +54,11 @@ class Shortcuts(private val service: MukService) {
                 ensureActive()
                 if (service.locked) return@withTimeoutOrNull false
                 val stamp = service.changes.value
-                if (service.rootInActiveWindow?.packageName?.toString() == pkg) {
+                val foreground = service.rootInActiveWindow?.packageName?.toString()
+                // Samsung Settings forwards this intent to Device Care after resolution.
+                if (a.tool == "settings" && a["page"] == "battery" && foreground == DEVICE_CARE) {
+                    valid = samsungBattery(service.observer.read().screen)
+                } else if (foreground == pkg) {
                     valid = when (a.tool) {
                         "settings" -> pageMatches(service.observer.read().screen, a, component)
                         "youtube", "play_store" -> service.observer.read().screen.elements.any {
@@ -67,6 +71,13 @@ class Shortcuts(private val service: MukService) {
             }
             true
         } ?: false
+    }
+
+    companion object {
+        private const val DEVICE_CARE = "com.samsung.android.lool"
+        internal fun samsungBattery(screen: Screen) = screen.app == DEVICE_CARE &&
+            screen.elements.take(7).any { it.owner == DEVICE_CARE && it.label.equals("Power saving",true) } &&
+            screen.elements.any { it.owner == DEVICE_CARE && it.viewId.endsWith("/power_saving_mode_description") }
     }
 
     private fun pageMatches(s: Screen, a: Act, component: String?): Boolean {
