@@ -32,9 +32,9 @@ class Shortcuts(private val service: MukService) {
         "storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS
     )
 
-    suspend fun expected(a: Act): String? = when (a.tool) {
+    private fun expected(a: Act, target: String?): String? = when (a.tool) {
         "settings" -> "com.android.settings"
-        "open_app" -> apps.find(a["name"])
+        "open_app" -> target
         "youtube" -> "com.google.android.youtube"
         "play_store" -> "com.android.vending"
         "maps" -> "com.google.android.apps.maps"
@@ -43,8 +43,8 @@ class Shortcuts(private val service: MukService) {
     }
 
     /** Only count an external launch as successful once its application is foreground. */
-    suspend fun reached(a: Act): Boolean {
-        val pkg = expected(a) ?: return a.tool != "open_app"
+    suspend fun reached(a: Act, target: String?): Boolean {
+        val pkg = expected(a, target) ?: return a.tool != "open_app"
         val component = if (a.tool == "settings") {
             settings[a["page"]]?.let { Intent(it).resolveActivity(service.packageManager)?.className }
         } else null

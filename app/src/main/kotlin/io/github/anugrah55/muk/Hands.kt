@@ -59,6 +59,10 @@ class Hands(private val service: MukService) {
         val before = service.changes.value
         val start = now()
         coroutineContext.ensureActive()
+        val target = if (action.tool == "open_app") apps.find(action["name"]) else null
+        val issue = if (action.tool == "open_app") now() else start
+        coroutineContext.ensureActive()
+        if (service.locked) return Outcome(false, "Phone locked.", handoff = true)
         val accepted = when (action.tool) {
             "tap" -> click(node!!, element!!, s, gated)
             "tap_xy" -> gesture(s, action.num("x"), action.num("y"))
@@ -72,7 +76,7 @@ class Hands(private val service: MukService) {
             "submit" -> node!!.performAction(A.ACTION_IME_ENTER.id)
             "set_value" -> adjust(node!!, element!!, action.num("value"), gated)
             "scroll" -> scroll(s, node, action["dir"])
-            "open_app" -> apps.open(action["name"])
+            "open_app" -> target != null && apps.open(target)
             in Tools.shortcuts -> service.shortcuts.execute(action, recipient, previewAlarm)
             "back" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             "home" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
@@ -87,8 +91,10 @@ class Hands(private val service: MukService) {
         val duration = now() - start
         coroutineContext.ensureActive()
         if (accepted) settle.after(action, before)
-        val reached = !accepted || action.tool !in Tools.navigation || service.shortcuts.reached(action)
+        val reached = !accepted || action.tool !in Tools.navigation || service.shortcuts.reached(action, target)
         val quiet = now() - (start + duration)
+        if (action.tool == "open_app") DebugHooks.voice("launch lookupMs=" + (issue-start) +
+            " dispatchMs=" + (start+duration-issue) + " verifyMs=" + quiet)
         val ok = accepted && reached && when (action.tool) {
             "type" -> node!!.refresh() && (node.text?.toString() == action["text"] ||
                 element?.viewId?.endsWith("/numberpicker_input") == true &&
@@ -103,7 +109,7 @@ class Hands(private val service: MukService) {
             else -> if (accepted) "Could not verify the new value" else "No change or unsupported action"
         }
         return Outcome(ok, if (ok) "ok" else failure, duration, quiet, gated,
-            !ok && action.tool in setOf("alarm", "timer", "whatsapp"), start)
+            !ok && action.tool in setOf("alarm", "timer", "whatsapp"), issue)
     }
 
     private suspend fun click(n: Node, element: Element, screen: Screen, gated: Boolean): Boolean {

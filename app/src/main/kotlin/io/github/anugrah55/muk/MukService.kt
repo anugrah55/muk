@@ -41,6 +41,11 @@ class MukService : AccessibilityService() {
         connected.value = this
         DebugHooks.connect(this)
         scope.launch {
+            try { hands.apps.prepare() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { DebugHooks.error(e) }
+        }
+        scope.launch {
             try { muk.library.voiceNames() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { DebugHooks.error(e) }
