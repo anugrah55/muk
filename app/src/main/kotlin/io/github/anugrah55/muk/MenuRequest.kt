@@ -34,6 +34,12 @@ data class MenuRequest(val restaurant: String, val dish: String, val ordering: B
     fun field(s: Screen) = elements(s).singleOrNull { it.editable && key(it) == "edittext" &&
         it.label.contains("search restaurants or dishes",true) && !it.secret }
 
+    fun menuSearch(s: Screen) = elements(s).singleOrNull {
+        key(it) == "button1" && it.clickable && it.label.endsWith("Search",true) }
+    fun menuField(s: Screen) = elements(s).singleOrNull {
+        key(it) == "edittext" && it.editable && it.label.contains("search in",true) &&
+            words(it.label.substringAfterLast("·")) == words("search in $restaurant") && !it.secret }
+
     fun matches(s: Screen): List<Item> {
         if (!menu(s)) return emptyList()
         val nodes = elements(s)
@@ -59,14 +65,37 @@ data class MenuRequest(val restaurant: String, val dish: String, val ordering: B
         if (items.isEmpty()) return null
         val choice = items.singleOrNull()
         fun ask(text: String) = Act("ask_user","question" to text)
-        val options = items.take(4).joinToString("\n") { it.description }
+        val options = items.take(4).mapIndexed { i,item -> (i+1).toString() + ". " + item.description }.joinToString("\n")
         if (!ordering) return ask("Visible matches at $restaurant\n$options\nCheck final prices in the app.")
         if (choice == null || words(choice.name) != wanted) {
-            return ask("Which dish at $restaurant?\n$options\nSay the full name in a new request. Cart unchanged.")
+            return ask("Which dish at $restaurant?\n$options\nCart unchanged.")
         }
         if (choice.price.isEmpty() || choice.add == null)
             return ask("Check " + choice.description + " at $restaurant. I can’t verify the price and Add button together.")
         return Act("tap","id" to choice.add.id)
+    }
+
+    /** Only an explicit selection can narrow the previous request. A new gate
+     * checks the freshly observed name and price before any cart interaction. */
+    data class Choice(val restaurant: String, val names: List<String>, val at: Long) {
+        fun resolve(text: String, app: String, time: Long): String? {
+            if (app != APP || time-at !in 0..45_000L) return null
+            val key = text.lowercase(Locale.ROOT).trim().trimEnd('!','.').removePrefix("the ")
+                .removePrefix("option ").removeSuffix(" one")
+            val index = when (key) {
+                "first","one","1","1st" -> 0
+                "second","two","2","2nd" -> 1
+                "third","three","3","3rd" -> 2
+                "fourth","four","4","4th" -> 3
+                else -> return null
+            }
+            val name = names.getOrNull(index) ?: return null
+            if (!name.matches(Regex("""[\p{L}\p{N} ()&.+-]{2,80}""")) ||
+                cartAction.containsMatchIn(name) || compound.containsMatchIn(name)) return null
+            val task = "Order $name from $restaurant on Zomato"
+            if (TaskSequence.split(task).size != 1 || parse(task) != MenuRequest(restaurant,name,true)) return null
+            return task
+        }
     }
 
     companion object {

@@ -39,6 +39,7 @@ class MukService : AccessibilityService() {
     private var lockWatcher: Job? = null
     private val power by lazy { getSystemService(android.os.PowerManager::class.java) }
     private var lastAnswer: String? = null
+    private var menuChoice: MenuRequest.Choice? = null
     private val busy get() = job?.isActive == true || voice.listening
     val running get() = busy || session.active || rearm?.isActive == true
 
@@ -119,6 +120,7 @@ class MukService : AccessibilityService() {
         rearm?.cancel()
         rearm = null
         lastAnswer = null
+        menuChoice = null
         notification.hide()
     }
 
@@ -212,7 +214,9 @@ class MukService : AccessibilityService() {
                 clearWarmup()
                 nextTurn(120)
             } else {
-                val task = SpokenCommand.clean(text)
+                val selection = menuChoice?.resolve(text,rootInActiveWindow?.packageName?.toString().orEmpty(),now())
+                menuChoice = null
+                val task = selection ?: SpokenCommand.clean(text)
                 captionDraft = task.takeUnless(Guard::secretText)
                 when (SpokenCommand.route(task, question, voice.confidence,
                         muk.prefs.getBoolean("reviewSpeech",false), muk.library.names)) {
@@ -370,8 +374,9 @@ class MukService : AccessibilityService() {
                         report.continuation == null && muk.prefs.getBoolean("handsFree", true)
                     if (!resume) endSession()
                     if (resume) {
-                        lastAnswer = report.summary
-                        pill.status("Done",report.summary)
+                        menuChoice = report.menuChoice
+                        lastAnswer = report.summary + if (menuChoice == null) "" else "\nSay first or second."
+                        pill.status(if (report.status=="done") "Done" else "Your turn",lastAnswer.orEmpty())
                     } else if (report.status == "cancelled" || locked ||
                         report.status == "done" && report.steps.lastOrNull()?.tool == "highlight" && !report.imageUnavailable)
                         pill.idle()

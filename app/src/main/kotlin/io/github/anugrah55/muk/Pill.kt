@@ -267,6 +267,11 @@ class Pill(private val service: MukService) {
             show()
         }
         title?.text = if (longAnswer) "$state · Tap to read" else state
+        if (!finished) {
+            val choices = caption.startsWith("Which dish at ") && caption.contains('\n')
+            detail?.isSingleLine = !choices
+            detail?.maxLines = if (choices) 8 else 1
+        }
         detail?.text = caption
         detail?.visibility = if (caption.isBlank()) View.GONE else View.VISIBLE
         if (finished) idleTimer = service.scope.launch {

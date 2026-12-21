@@ -18,6 +18,7 @@ class RunReport(val options: RunOptions) {
     var partCount = 1
     var planningRounds = 0
     var continuation: String? = null
+    var menuChoice: MenuRequest.Choice? = null
     var goalVerified = false
     var verifiedNumber: String? = null
     fun include(part: RunReport, elapsedMs: Long) {
@@ -220,6 +221,8 @@ class AgentLoop(private val service: MukService) {
             var searched = false
             var typed = false
             var selected = false
+            var menuSearch = false
+            var menuTyped = false
             fun ask(message: String) { report.finish("ask",message + " Cart unchanged.") }
             if (service.rootInActiveWindow?.packageName?.toString() != expected) {
                 step(Act("open_app","name" to "Zomato"),Snapshot(Screen("","",emptyList(),0,0),emptyMap()))
@@ -240,7 +243,27 @@ class AgentLoop(private val service: MukService) {
                 val field = request.field(screen)
                 val search = request.search(screen)
                 val action = when {
-                    onMenu -> request.decision(screen)
+                    onMenu -> {
+                        val next = request.decision(screen)
+                        val box = request.menuField(screen)
+                        val icon = request.menuSearch(screen)
+                        if (next?.tool == "ask_user" && request.ordering && o.spoken && !o.eval) {
+                            val names = request.matches(screen).take(4).map { it.name }
+                            if (names.size >= 2) report.menuChoice = MenuRequest.Choice(request.restaurant,names,now())
+                        }
+                        when {
+                            next != null -> next
+                            menuSearch && !menuTyped && box != null -> {
+                                menuTyped = true
+                                Act("type","id" to box.id,"text" to request.dish)
+                            }
+                            !menuSearch && icon != null && now()-phase > 750 -> {
+                                menuSearch = true
+                                Act("tap","id" to icon.id)
+                            }
+                            else -> null
+                        }
+                    }
                     selected -> null
                     rows.size > 1 -> return ask("Which outlet of " + request.restaurant + "? Open the one you want.")
                     rows.size == 1 -> {
@@ -264,7 +287,7 @@ class AgentLoop(private val service: MukService) {
                 }
                 step(action,snapshot)
                 if (report.status != "running") return
-                if (report.steps.lastOrNull()?.ok != true)
+                if (report.steps.lastOrNull()?.ok != true && action.tool != "type")
                     return ask("The menu changed before I could verify the selection.")
                 phase = now()
             }

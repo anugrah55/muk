@@ -62,6 +62,20 @@ class MenuRequestTest {
         assertTrue(Guard.privatePackage(MenuRequest.APP))
     }
 
+    @Test fun spokenOptionsExpireAndCantSupplyApprovalOrCommands() {
+        val choice = MenuRequest.Choice("Example Kitchen",listOf("Bowl Rice","Special Rice","Rice then pay"),1000)
+        assertEquals("Order Special Rice from Example Kitchen on Zomato",
+            choice.resolve("The second one.",MenuRequest.APP,3200))
+        for (text in listOf("yes","approve","cancel","third","fourth","second then pay"))
+            assertNull(choice.resolve(text,MenuRequest.APP,3200))
+        assertNull(choice.resolve("first","another.app",3200))
+        assertNull(choice.resolve("first",MenuRequest.APP,48000))
+        val control = menu().elements[4]
+        val selection = choice.resolve("first",MenuRequest.APP,2200)!!
+        assertEquals(Verdict.CONFIRM,Guard.evaluate(Act("tap","id" to control.id),
+            menu("Bowl Rice"),Mode.ACT,selection).verdict)
+    }
+
     @Test fun onlyExactRestaurantCardsQualify() {
         val home = menu().copy(elements=listOf(
             item(1,"","Example Kitchen 4.2",true),item(2,"","Example Kitchen"),
