@@ -12,7 +12,7 @@ import java.util.Locale
 
 class Apps(private val context: Context) {
     private val defaults = mapOf(
-        "settings" to "com.android.settings", "youtube" to "com.google.android.youtube",
+        "zomato" to MenuRequest.APP, "settings" to "com.android.settings", "youtube" to "com.google.android.youtube",
         "whatsapp" to "com.whatsapp", "playstore" to "com.android.vending",
         "googleplaystore" to "com.android.vending", "instagram" to "com.instagram.android",
         "chrome" to "com.android.chrome", "maps" to "com.google.android.apps.maps",

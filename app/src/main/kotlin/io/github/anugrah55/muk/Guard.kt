@@ -40,7 +40,7 @@ object Guard {
     }
     private fun words(value: String) = canonical(value).replace(Regex("([a-z])([A-Z])"), "$1 $2")
         .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
-    fun privatePackage(pkg: String) = chat(pkg) || sensitiveApp(pkg) ||
+    fun privatePackage(pkg: String) = pkg == MenuRequest.APP || chat(pkg) || sensitiveApp(pkg) ||
         Regex("""(?i)contacts|calendar|gallery|photos|documentsui|systemui|health|permissioncontroller""").containsMatchIn(pkg)
 
     private fun handoff(reason: String) = Check(Verdict.HANDOFF, reason)
@@ -87,6 +87,7 @@ object Guard {
             return handoff("This may be a protected field. Continue manually.")
         if (a.tool == "type" && e?.editable != true)
             return handoff("Use a single editable field.")
+        MenuRequest.protect(a,s,e,task)?.let { return it }
         if (sensitiveApp(pkg) || sensitiveApp(s.app)) return confirm("$destination in $pkg" +
             if (a.tool == "type") "\n“" + a["text"] + "”" else "")
         if (s.app == "com.android.settings" && a.tool in setOf("tap","long_press","set_value","type","submit")) {

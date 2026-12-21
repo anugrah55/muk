@@ -178,6 +178,19 @@ class AgentLoop(private val service: MukService) {
                 report.finish("handoff", "Keep passwords, verification codes and card details private. Please do this part yourself.")
                 return
             }
+            if (o.mode == Mode.ACT && (task.contains("zomato",true) || task.contains(" from ",true))) {
+                val app = service.rootInActiveWindow?.packageName?.toString().orEmpty()
+                val menu = MenuRequest.parse(task,app)
+                if (menu != null) {
+                    visitMenu(menu)
+                    return
+                }
+                if ((app == MenuRequest.APP || task.contains("zomato",true)) &&
+                    Regex("""(?i)\b(order|checkout|replace cart|buy)\b""").containsMatchIn(task)) {
+                    report.finish("ask","Please name one dish and its restaurant. Check your cart before ordering.")
+                    return
+                }
+            }
             if (!o.eval) preferences = library.preferences()
             val names = library.voiceNames()
             val local = FastPath.parse(task, preferences, names)?.takeIf {
@@ -197,6 +210,66 @@ class AgentLoop(private val service: MukService) {
                     catch (e: Exception) { DebugHooks.error(e) }
                 }
             }
+        }
+
+        // Never upload a delivery address, use cached prices or let a planner improvise a substitute.
+        private suspend fun visitMenu(request: MenuRequest) {
+            val start = now()
+            val expected = MenuRequest.APP
+            val events = Settle(service.changes)
+            var searched = false
+            var typed = false
+            var selected = false
+            fun ask(message: String) { report.finish("ask",message + " Cart unchanged.") }
+            if (service.rootInActiveWindow?.packageName?.toString() != expected) {
+                step(Act("open_app","name" to "Zomato"),Snapshot(Screen("","",emptyList(),0,0),emptyMap()))
+                if (report.status != "running") return
+                if (report.steps.lastOrNull()?.ok != true) return ask("I couldn’t open Zomato.")
+            }
+            var phase = now()
+            while (running && now()-start < 22_000L && ++report.planningRounds <= budget) {
+                coroutineContext.ensureActive()
+                if (service.locked) { report.finish("handoff","Phone locked."); return }
+                caption("Checking menu",request.restaurant + " · " + request.dish)
+                val stamp = service.changes.value
+                val snapshot = observe()
+                val screen = snapshot.screen
+                if (screen.app != expected || screen.hasSecret) return ask("Please open the restaurant menu in Zomato.")
+                val onMenu = request.menu(screen)
+                val rows = if (!onMenu && !selected) request.merchantRows(screen) else emptyList()
+                val field = request.field(screen)
+                val search = request.search(screen)
+                val action = when {
+                    onMenu -> request.decision(screen)
+                    selected -> null
+                    rows.size > 1 -> return ask("Which outlet of " + request.restaurant + "? Open the one you want.")
+                    rows.size == 1 -> {
+                        selected = true
+                        Act("tap","id" to rows.single().id)
+                    }
+                    field != null && !typed && searched -> {
+                        typed = true
+                        Act("type","id" to field.id,"text" to request.restaurant)
+                    }
+                    search != null && !searched && !typed -> {
+                        searched = true
+                        Act("tap","id" to search.id)
+                    }
+                    else -> null
+                }
+                if (action == null) {
+                    if (now()-phase > 4200) break
+                    events.changed(stamp,230)
+                    continue
+                }
+                step(action,snapshot)
+                if (report.status != "running") return
+                if (report.steps.lastOrNull()?.ok != true)
+                    return ask("The menu changed before I could verify the selection.")
+                phase = now()
+            }
+            if (report.status == "running") ask("I couldn’t verify " + request.dish + " at " +
+                request.restaurant + " on the visible menu. Check the restaurant or scroll to the dish.")
         }
 
         private suspend fun observe(): Snapshot {
