@@ -113,6 +113,43 @@ Median total was **956 ms with text** and **2,857 ms with images**. The image ru
 
 The default sends compact text. It requests an image on sparse screens, on an explicit model request, or with Always send screenshot enabled. A protected window test returned Android error 6, used only the tree and reported that no image was available. See [device checks](device.md) for the earlier two-action image failure, revised batching checks and physical stop measurements.
 
+## Additional tasks and voice sessions
+
+21–22 December 2026. These are separate development checks on the same M56. They include first attempts that exposed faults. **Eight of twelve** achieved the requested outcome on the first verified attempt. Three failed. One reached the intended gate but the destination could only be verified on replay. This is below the 80% target for unfamiliar tasks. All times below are ms. No message was delivered.
+
+| Task | First outcome | Steps | Requests | First | Total |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Set up a dark display and find study music | Pass, Dark already on | 3 | 0 | 24 | 2542 |
+| Find a free PDF reader in Play Store | Pass, search only | 1 | 0 | 43 | 1054 |
+| Find Instagram’s notification switch | Pass, highlighted, left off | 2 | 0 | 13 | 796 |
+| Find India Gate and prepare a meeting message | Gate reached, place verified on replay only | 1 | 0 | 16 | 1396 |
+| Split a dinner bill three ways | Fail, explained instead of calculating | 1 | 2 | 2204 | 3481 |
+| Dismiss an article’s app promotion | Fail, banner remained visible | 0 | 1 | – | 690 |
+| Identify ISRO and its headquarters from the page | Pass | 0 | 1 | – | 636 |
+| Open Samsung Tips by its launcher label | Pass | 1 | 0 | 74 | 462 |
+| Split a cab fare of 840 three ways and message the result | Pass, 280 verified, stopped at gate | 7 | 0 | 28 | 3444 |
+| Prepare Calculator for a length conversion | Fail, opened Mass and got unusable replies | 1 | 3 | 778 | 3217 |
+| Show where to change the ringtone | Pass, highlighted the correct control | 1 | 1 | 481 | 493 |
+| Follow a geography link and summarise the destination | Pass, destination and location verified | 1 | 3 | 1295 | 5267 |
+
+The dinner calculation led to a local equal-split parser and verification of the displayed number before it can become a message draft. The banner test exposed a false success with zero actions. Unverified changes now require more evidence or a handoff. For the converter, both providers failed to produce a usable next step. The planner now shows the exact scroll format. Offscreen tabs remain a limitation, and horizontal gestures still require approval.
+
+A five-part navigation and arithmetic task opened Wi-Fi, Bluetooth, Display and Calculator, then verified 23 × 7 = 161. Nine actions took 5,089, 4,940 and 5,183 ms on three successful runs. A five-part navigation and guidance task finished with the correct switch highlighted in 3,589, 3,407 and 3,379 ms. All six used zero model requests. Before those fixes, a stale tree during a launch could break the next part. A four-part sequence with a WhatsApp step stopped at part three in 1,242 ms and skipped the fourth part.
+
+Shorter settling windows were tested separately on tasks 03, 08, 09, 10, 11, 13 and 16. Across the first run and repeat for each, median total duration went from 1,095.5 ms to 588.5 ms. The earlier table preserves the original measurement series. An actual mic command to open an app reached the executor quickly but took 6,231 ms after Android’s speech endpoint, including 4,405 ms in the action. This was a local launch with zero provider requests. The app now caches launcher labels and checks the package actually dispatched. On a different app, Tips, the measured lookup, launch and verification took 33, 47 and 340 ms. This is not a paired test of the original slow launch.
+
+### English (India) and hands-free testing
+
+With an installed English (India) pack, five of eight synthetic phrases matched exactly and all eight were equivalent after narrow corrections. Voice and microphone quality vary. Name hints worked for two synthetic voices but a third voice missed the nickname. Never infer the correct contact from a fuzzy match.
+
+One start of `tools/voice-sequence.py` drove the real Android offline recognizer through Clock, a silent gap, Sound settings and “Stop listening”. No button was pressed between turns. In the first successful sequence the recognizer was ready 62 and 18 ms after the two completions. The commands took 548 and 812 ms **from Android’s endpoint**, with no model calls. The silence caused a no-match callback and resumed normally. Spoken Stop cleanup took 54 ms. A repeat failed the exact transcript check. A separate diagnostic showed “sound setting” in place of “Open sound settings”. A narrowly scoped page-name rule now handles that form. It never infers a toggle change.
+
+**Only one of seven** two-command synthetic sessions across development builds completed both commands and spoken Stop. The other two Clock sessions missed the second phrase. In four additional Battery → Calculator sessions, two missed the first phrase, one failed verification when Samsung forwarded the request to Device Care, and one opened the battery page and re-armed but missed Calculator and accepted Stop. The last run used a slower voice with more leading silence. Results include different voices, fixes and a strict expected-transcript check. They are unsuitable as an estimate of human accuracy. The offline engine sometimes returned no match even for a supplied phrase. The assistant listens again after silence and never uses an unrecognized fragment to authorize a decision.
+
+Samsung’s forwarded Power saving screen is now checked against the Device Care package, heading and description. A separate typed battery-page-to-Calculator check completed both actions in 2,371 ms, including two Groq requests. The later spoken battery launch completed in 1,025 ms from the recognizer endpoint with zero requests.
+
+The optional wake detector was tested off-device using three synthetic voices. Each enrolled three examples. Of the remaining clips, 12/12 variations of the original phrase and 4/6 alternate renderings matched. All 63 unrelated or similar-sounding clips were rejected. This is a small tuning set. Live microphone wake rate, battery cost and false activations in everyday background noise have not been established. The detector alone cannot approve anything.
+
 ## Reproduce safely
 
 Build and connect the debug variant as described in [the device guide](device.md). Prepare the starting page and use a public phrase.

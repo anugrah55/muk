@@ -41,6 +41,14 @@ This is an early sideloaded build. Accessibility can read and operate other apps
 * In **Settings**, add a **Quick Settings tile**, open **Digital assistant settings** to select .muk, or enable **Speak replies** for an installed offline voice. On supported Samsung phones, use [Settings → Advanced features → Side button → Double press → Open app](https://www.samsung.com/us/support/answer/ANS10002033/) and select .muk.
 * **Custom instructions** travel with model requests. **Saved tasks** lets you review, delete or disable remembered steps. A replay checks the controls again and can return to the model if the screen changed. **History → View timings** shows where time went. **Clear history** keeps saved tasks.
 
+### Hands-free voice
+
+Tap the microphone once. Say a task, then wait for **Listening** before giving the next one. You can tap the result to read it. With **Keep listening** on, the on-device recognizer starts a new turn after a completed task or a spoken reply. It can miss words spoken during an action or between turns. The approval prompt listens separately for a decision. Saying “stop listening”, tapping Stop, pressing volume down or locking the phone ends the session. Turn off **Settings → Keep listening** for one task at a time.
+
+**Hey Muk** is optional and experimental. In .muk, choose **Hey Muk → Record three examples**. Say the phrase once per prompt. Choose **Turn on Hey Muk** and leave the app. While the phone is unlocked, say “Hey Muk”, pause for **Listening**, then give your task. The wake detector pauses during tasks and while .muk is open. Use its separate notification to turn it off. It needs microphone and notification access, uses extra battery and must be restarted after a reboot. Similar sounds can trigger it. Nearby speech may become a task and be sent as text to an enabled provider. Avoid using hands-free voice near private conversations.
+
+For a spoken contact name that differs from a saved name, add a mapping under **WhatsApp nicknames**. Try a sample in **Speech language → Test microphone**. Check the recipient and message in the confirmation.
+
 ### Stop and review
 
 Tap **Stop** on the pill or notification, or press **volume down** while running. Saying “stop” only works while the recognizer is listening. Stopping cancels the current network request and prevents the next action. It cannot undo an action already taken.
@@ -53,12 +61,12 @@ The WhatsApp shortcut requests Contacts permission only when needed, looks for a
 
 * The planner sends the task, custom instructions, recent steps, active app and compact visible controls to enabled providers. This can include private text. The default adds a numbered screenshot on sparse screens or when requested by the model. **Always send screenshot** includes an available image on every eligible model call. Images stay in memory on the phone and are never saved by .muk. A provider may retain what it receives.
 * Avoid private screens, especially messages, financial data and confidential documents. Redaction can miss things. Turn off **Model accepts images** for every provider to avoid image requests. Local shortcuts and matching replays need no model request. Listening may warm a provider connection. Destination apps receive the searches or actions you ask for.
-* Speech uses Android’s on-device recognizer where available. If it is missing, the optional system recognizer may send audio to Google or Samsung. Leave that option off to type instead. There is no wake word.
+* Speech uses Android’s on-device recognizer where available. If it is missing, the optional system recognizer may send audio to Google or Samsung. Leave that option off to type instead. Hands-free turns and Hey Muk require on-device speech. Wake matching runs locally. Raw audio is discarded. Encrypted features from your three examples stay on the phone until you choose **Delete voice examples** or remove app data.
 * API keys, custom instructions, saved tasks and text history are encrypted locally using Android Keystore. History and saved tasks each hold up to 50 entries. Uninstalling removes local data. Removing a key in .muk does not revoke it at the provider.
 
 ## Results and limits
 
-On one English-language Galaxy M56, the [16-task development suite](docs/eval.md) passed 12 of 16 first attempts and all 16 paired checks after fixes. Two expected stops at confirmation counted as passes. All 16 repeats used zero model calls. Median time from the end of paced synthetic speech to issuing the first action was 984 ms across nine samples. Real voices, app versions, network conditions and screen layouts vary.
+On one English-language Galaxy M56, the [16-task development suite](docs/eval.md) passed 12 of 16 first attempts and all 16 paired checks after fixes. Two expected stops at confirmation counted as passes. All 16 repeats used zero model calls. Median time from the end of paced synthetic speech to issuing the first action was 984 ms across nine samples. Eight of twelve [additional everyday tasks](docs/eval.md#additional-tasks-and-voice-sessions) had verified first-run success. Only one of seven two-command synthetic voice sessions across development builds completed both tasks and spoken Stop. If the caption is wrong, tap it to edit or type instead. Real voices, app versions, network conditions and screen layouts vary.
 
 Protected windows can hide screenshots or controls. Some apps expose little usable text. The dated one-off alarm editor and verified calculator keypad depend on Samsung’s English UI. Power saving can lock Dark mode and adaptive brightness can change a slider after adjustment. The loop stops after about 25 steps or repeated actions. Verify results on screen.
 
