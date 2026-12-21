@@ -62,6 +62,27 @@ class MenuRequestTest {
         assertTrue(Guard.privatePackage(MenuRequest.APP))
     }
 
+    @Test fun popupPricesComeOnlyFromTheActiveResultCard() {
+        val s = menu()
+        val search = s.copy(elements=listOf(
+            item(1,"backButtonSearch","Back",true),
+            item(2,"edittext","Rice · Search in Example Kitchen").copy(editable=true,focused=true),
+            item(3,"","In Sides Rice ₹129 ADD",true,Box(0,80,1000,320)).copy(role="FrameLayout",viewId=""),
+            item(4,"dish_name","Rice"),
+            item(5,"dish_final_price","₹129"),
+            item(6,"text_view_title","ADD",true,Box(500,100,580,150)),
+            item(7,"title","Example Kitchen"),
+            item(8,"dish_final_price","₹999"),
+            item(9,"text_view_title","ADD",true)
+        ))
+        val request = MenuRequest("Example Kitchen","Rice",true)
+        assertFalse(request.searchEmpty(request.menuField(search)!!))
+        val item = request.matches(search).single()
+        assertEquals("₹129",item.price)
+        assertEquals(6,item.add?.id)
+        assertTrue(request.matches(search.copy(elements=search.elements.filter { it.id != 4 })).isEmpty())
+    }
+
     @Test fun spokenOptionsExpireAndCantSupplyApprovalOrCommands() {
         val choice = MenuRequest.Choice("Example Kitchen",listOf("Bowl Rice","Special Rice","Rice then pay"),1000)
         assertEquals("Order Special Rice from Example Kitchen on Zomato",

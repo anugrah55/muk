@@ -34,6 +34,9 @@ data class MenuRequest(val restaurant: String, val dish: String, val ordering: B
     fun field(s: Screen) = elements(s).singleOrNull { it.editable && key(it) == "edittext" &&
         it.label.contains("search restaurants or dishes",true) && !it.secret }
 
+    fun searchEmpty(field: Element) = field.focused &&
+        (field.label.startsWith("Search in ",true) || field.label.startsWith("Type to search restaurants",true))
+
     fun menuSearch(s: Screen) = elements(s).singleOrNull {
         key(it) == "button1" && it.clickable && it.label.endsWith("Search",true) }
     fun menuField(s: Screen) = elements(s).singleOrNull {
@@ -42,13 +45,22 @@ data class MenuRequest(val restaurant: String, val dish: String, val ordering: B
 
     fun matches(s: Screen): List<Item> {
         if (!menu(s)) return emptyList()
-        val nodes = elements(s)
+        // A popup search can leave the original restaurant tree visible behind it.
+        val field = menuField(s)
+        val nodes = if (field == null) elements(s) else elements(s)
+            .takeWhile { !(it.id > field.id && key(it) == "title" && words(it.label) == merchant) }
+            .filter { it.window == field.window }
         val candidates = nodes.filter { key(it) == "dish_name" && it.bounds.height > 8 &&
             words(it.label).containsAll(wanted) }.map { title ->
-            val row = nodes.singleOrNull { key(it) == "base_container" && it.window == title.window &&
-                it.bounds.contains(title.bounds.x,title.bounds.y) && it.label.startsWith(title.label,true) }
+            val row = nodes.singleOrNull {
+                it.window == title.window && it.id < title.id && it.bounds.contains(title.bounds.x,title.bounds.y) &&
+                    (key(it) == "base_container" && it.label.startsWith(title.label,true) ||
+                        field != null && it.role == "FrameLayout" && it.viewId.isEmpty() &&
+                            it.bounds.height < s.height*3/4 && it.label.contains(title.label,true))
+            }
             val siblings = if (row == null) emptyList() else nodes.filter {
-                it.window == title.window && row.bounds.contains(it.bounds.x,it.bounds.y) }
+                it.id > row.id && it.window == title.window && row.bounds.contains(it.bounds.x,it.bounds.y)
+            }.takeIf { list -> list.count { key(it) == "dish_name" } == 1 }.orEmpty()
             val price = siblings.singleOrNull { key(it) in setOf("dish_final_price","dish_original_price") &&
                 amount.matches(it.label) }?.label.orEmpty()
             val offer = siblings.singleOrNull { key(it) == "dish_discount_text" &&

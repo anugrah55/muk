@@ -223,6 +223,8 @@ class AgentLoop(private val service: MukService) {
             var selected = false
             var menuSearch = false
             var menuTyped = false
+            var typeAttempts = 0
+            var fieldStamp: Pair<Int,String>? = null
             fun ask(message: String) { report.finish("ask",message + " Cart unchanged.") }
             if (service.rootInActiveWindow?.packageName?.toString() != expected) {
                 step(Act("open_app","name" to "Zomato"),Snapshot(Screen("","",emptyList(),0,0),emptyMap()))
@@ -253,7 +255,7 @@ class AgentLoop(private val service: MukService) {
                         }
                         when {
                             next != null -> next
-                            menuSearch && !menuTyped && box != null -> {
+                            menuSearch && !menuTyped && box != null && request.searchEmpty(box) -> {
                                 menuTyped = true
                                 Act("type","id" to box.id,"text" to request.dish)
                             }
@@ -270,7 +272,7 @@ class AgentLoop(private val service: MukService) {
                         selected = true
                         Act("tap","id" to rows.single().id)
                     }
-                    field != null && !typed && searched -> {
+                    field != null && !typed && searched && request.searchEmpty(field) -> {
                         typed = true
                         Act("type","id" to field.id,"text" to request.restaurant)
                     }
@@ -285,8 +287,24 @@ class AgentLoop(private val service: MukService) {
                     events.changed(stamp,230)
                     continue
                 }
+                if (action.tool == "type") {
+                    // Wait for the same focused, empty search field across two observations.
+                    val target = screen.element(action.id) ?: return ask("Check the search field.")
+                    val identity = target.window to target.viewId
+                    if (fieldStamp != identity) {
+                        fieldStamp = identity
+                        if (menuSearch) menuTyped = false else typed = false
+                        events.changed(stamp,160)
+                        continue
+                    }
+                    typeAttempts++
+                }
                 step(action,snapshot)
                 if (report.status != "running") return
+                if (report.steps.lastOrNull()?.ok != true && action.tool == "type" && typeAttempts < 2) {
+                    // The keyboard can replace the focused node. Never retry a tap or a cart action.
+                    if (menuSearch) menuTyped = false else typed = false
+                }
                 if (report.steps.lastOrNull()?.ok != true && action.tool != "type")
                     return ask("The menu changed before I could verify the selection.")
                 phase = now()
